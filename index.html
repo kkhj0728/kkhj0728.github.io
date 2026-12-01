@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive Visualization of Diffusion Models</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #1f2328;
+    --muted: #6b7280;
+    --grid: #e5e7eb;
+    --axis: #9ca3af;
+    --line: #2563eb;
+    --panel: #f6f8fa;
+    --border: #d0d7de;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117;
+      --fg: #e6edf3;
+      --muted: #8b949e;
+      --grid: #21262d;
+      --axis: #6e7681;
+      --line: #60a5fa;
+      --panel: #161b22;
+      --border: #30363d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans KR", sans-serif;
+    line-height: 1.5;
+  }
+  main {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 32px 16px 48px;
+  }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .subtitle { color: var(--muted); margin: 0 0 24px; font-size: 0.95rem; }
+  .plot-wrap {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  canvas { display: block; width: 100%; aspect-ratio: 1 / 1; }
+  .controls {
+    margin-top: 16px;
+    padding: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: grid;
+    gap: 12px;
+  }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .row label { min-width: 5.5rem; font-weight: 600; }
+  .row input[type="range"] { flex: 1; min-width: 160px; accent-color: var(--line); }
+  .value { font-variant-numeric: tabular-nums; min-width: 4rem; text-align: right; }
+  button {
+    font: inherit;
+    padding: 6px 14px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--fg);
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--line); }
+  .equation { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Interactive Visualization of Diffusion Models</h1>
+  <p class="subtitle">Backbone page &mdash; plotting <i>y</i> = <i>p</i>&thinsp;<i>x</i> with an adjustable parameter <i>p</i>.</p>
+
+  <div class="plot-wrap">
+    <canvas id="plot" aria-label="Plot of y = p x"></canvas>
+  </div>
+
+  <div class="controls">
+    <div class="equation" id="equation"></div>
+    <div class="row">
+      <label for="p-slider">Slope <i>p</i></label>
+      <input type="range" id="p-slider" min="-5" max="5" step="0.01" value="1">
+      <span class="value" id="p-value"></span>
+    </div>
+    <div class="row">
+      <label for="speed-slider">Sweep speed</label>
+      <input type="range" id="speed-slider" min="0.2" max="5" step="0.1" value="1.5">
+      <button id="sweep-btn" type="button">Sweep</button>
+      <button id="reset-btn" type="button">Reset</button>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---- State -------------------------------------------------------------
+  const state = {
+    p: 1,
+    sweeping: false,
+    direction: 1,   // +1 or -1, flips at the slider limits
+  };
+
+  // World-coordinate view window (fixed so that changes in p are visible).
+  const view = { xMin: -5, xMax: 5, yMin: -5, yMax: 5 };
+
+  // ---- DOM ---------------------------------------------------------------
+  const canvas = document.getElementById('plot');
+  const ctx = canvas.getContext('2d');
+  const pSlider = document.getElementById('p-slider');
+  const pValue = document.getElementById('p-value');
+  const speedSlider = document.getElementById('speed-slider');
+  const sweepBtn = document.getElementById('sweep-btn');
+  const resetBtn = document.getElementById('reset-btn');
+  const equation = document.getElementById('equation');
+
+  const P_MIN = parseFloat(pSlider.min);
+  const P_MAX = parseFloat(pSlider.max);
+
+  // ---- Coordinate helpers --------------------------------------------------
+  let W = 0, H = 0;  // canvas size in CSS pixels
+
+  const toPx = (x, y) => [
+    (x - view.xMin) / (view.xMax - view.xMin) * W,
+    (view.yMax - y) / (view.yMax - view.yMin) * H,
+  ];
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    W = rect.width;
+    H = rect.height;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+
+  // ---- Drawing -------------------------------------------------------------
+  const cssVar = (name) =>
+    getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  function drawGrid() {
+    ctx.lineWidth = 1;
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillStyle = cssVar('--muted');
+
+    for (let x = Math.ceil(view.xMin); x <= view.xMax; x++) {
+      const [px] = toPx(x, 0);
+      ctx.strokeStyle = x === 0 ? cssVar('--axis') : cssVar('--grid');
+      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+      if (x !== 0 && x > view.xMin && x < view.xMax) {
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillText(x, px, toPx(0, 0)[1] + 4);
+      }
+    }
+    for (let y = Math.ceil(view.yMin); y <= view.yMax; y++) {
+      const [, py] = toPx(0, y);
+      ctx.strokeStyle = y === 0 ? cssVar('--axis') : cssVar('--grid');
+      ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+      if (y !== 0 && y > view.yMin && y < view.yMax) {
+        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.fillText(y, toPx(0, 0)[0] - 6, py);
+      }
+    }
+  }
+
+  // The function being plotted. Replace this when extending the page.
+  const f = (x) => state.p * x;
+
+  function drawFunction() {
+    ctx.strokeStyle = cssVar('--line');
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    const N = 200;
+    for (let i = 0; i <= N; i++) {
+      const x = view.xMin + (view.xMax - view.xMin) * i / N;
+      const [px, py] = toPx(x, f(x));
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    drawGrid();
+    drawFunction();
+  }
+
+  // ---- UI sync -------------------------------------------------------------
+  function setP(p) {
+    state.p = Math.min(P_MAX, Math.max(P_MIN, p));
+    pSlider.value = state.p;
+    pValue.textContent = state.p.toFixed(2);
+    equation.innerHTML = `<i>y</i> = ${state.p.toFixed(2)} &middot; <i>x</i>`;
+    draw();
+  }
+
+  // ---- Sweep animation -----------------------------------------------------
+  let lastTime = null;
+
+  function tick(t) {
+    if (!state.sweeping) return;
+    const dt = lastTime === null ? 0 : Math.min((t - lastTime) / 1000, 0.1);
+    lastTime = t;
+
+    let p = state.p + state.direction * parseFloat(speedSlider.value) * dt;
+    if (p >= P_MAX) { p = P_MAX; state.direction = -1; }
+    if (p <= P_MIN) { p = P_MIN; state.direction = 1; }
+    setP(p);
+
+    requestAnimationFrame(tick);
+  }
+
+  function setSweeping(on) {
+    state.sweeping = on;
+    sweepBtn.textContent = on ? 'Pause' : 'Sweep';
+    if (on) { lastTime = null; requestAnimationFrame(tick); }
+  }
+
+  // ---- Events --------------------------------------------------------------
+  pSlider.addEventListener('input', () => {
+    setSweeping(false);
+    setP(parseFloat(pSlider.value));
+  });
+  sweepBtn.addEventListener('click', () => setSweeping(!state.sweeping));
+  resetBtn.addEventListener('click', () => {
+    setSweeping(false);
+    state.direction = 1;
+    setP(1);
+  });
+  window.addEventListener('resize', resize);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+
+  // ---- Init ----------------------------------------------------------------
+  resize();
+  setP(state.p);
+})();
+</script>
+</body>
+</html>
