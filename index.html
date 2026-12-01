@@ -67,7 +67,25 @@
     border-radius: 8px;
   }
   .card h2 { font-size: 1rem; margin: 0 0 2px; }
-  .card .mean { color: var(--muted); font-size: 0.8rem; margin: 0 0 8px; }
+  .mean {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 0.9rem;
+    margin: 6px 0 4px;
+  }
+  .mean input[type="number"] {
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    width: 4.6rem;
+    padding: 2px 6px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--fg);
+  }
+  .mean input[type="number"]:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .param { margin-top: 8px; }
   .param-head {
     display: flex;
@@ -94,14 +112,15 @@
 <body>
 <main>
   <h1>Interactive Visualization of Diffusion Models</h1>
-  <p class="subtitle">Two-dimensional Gaussian mixture &mdash; adjust or sweep each component's weight and variance.</p>
+  <p class="subtitle">Two-dimensional Gaussian mixture &mdash; move each component's center, and adjust or sweep its weight and variance.</p>
 
   <div class="plot-wrap">
     <canvas id="plot" aria-label="Density of a two-dimensional Gaussian mixture"></canvas>
   </div>
   <p class="caption">
     Colour shows the density <i>p</i>(<i>x</i>), scaled to its current peak (dark = low, yellow = high).
-    Circles mark one standard deviation around each mean.
+    Circles mark one standard deviation around each center.
+    Drag a numbered center to move it, or type its coordinates below.
   </p>
 
   <div class="toolbar">
@@ -140,10 +159,13 @@
 
   const state = {
     count: 3,
-    components: DEFAULTS.map((c) => ({ ...c, mu: [...c.mu] })),
+    components: [],
   };
 
   const active = () => state.components.slice(0, state.count);
+  const cloneDefaults = () => DEFAULTS.map((c) => ({ ...c, mu: [...c.mu] }));
+
+  state.components = cloneDefaults();
 
   // Normalised mixing weights pi_k (uniform if all raw weights are zero).
   function mixingWeights() {
@@ -180,6 +202,11 @@
   const toPx = (x, y) => [
     (x - view.xMin) / (view.xMax - view.xMin) * W,
     (view.yMax - y) / (view.yMax - view.yMin) * H,
+  ];
+
+  const toWorld = (px, py) => [
+    view.xMin + px / W * (view.xMax - view.xMin),
+    view.yMax - py / H * (view.yMax - view.yMin),
   ];
 
   // Viridis colormap (sequential, perceptually uniform).
@@ -284,6 +311,30 @@
 
   // One entry per slider: { comp, key, slider, valueEl, button, sweeping, direction }
   let sliders = [];
+  // muInputs[k] = [xInput, yInput] for component k
+  let muInputs = [];
+
+  const AXES = [
+    { name: 'x', min: view.xMin, max: view.xMax },
+    { name: 'y', min: view.yMin, max: view.yMax },
+  ];
+  const clampMu = (v, axis) => Math.min(AXES[axis].max, Math.max(AXES[axis].min, v));
+  const formatMu = (v) => String(Math.round(v * 100) / 100);
+
+  // Write the model's centers back into the coordinate boxes.
+  function refreshMuInputs(k) {
+    muInputs[k].forEach((input, axis) => {
+      input.value = formatMu(state.components[k].mu[axis]);
+    });
+  }
+
+  // Move the center of component k (used by both typing and dragging).
+  function setMu(k, x, y) {
+    const mu = state.components[k].mu;
+    mu[0] = clampMu(x, 0);
+    mu[1] = clampMu(y, 1);
+    draw();
+  }
 
   function refreshLabels() {
     const pis = mixingWeights();
@@ -314,12 +365,32 @@
   function buildControls() {
     controlsEl.innerHTML = '';
     sliders = [];
+    muInputs = [];
     active().forEach((c, k) => {
       const card = document.createElement('div');
       card.className = 'card';
       card.innerHTML =
         `<h2>Component ${k + 1}</h2>` +
-        `<p class="mean">mean μ = (${c.mu[0]}, ${c.mu[1]})</p>`;
+        `<div class="mean"><span>Center <i>μ</i> = (</span>` +
+        AXES.map((a) =>
+          `<input type="number" min="${a.min}" max="${a.max}" step="0.1" ` +
+          `aria-label="Component ${k + 1} center ${a.name}">`).join('<span>,</span>') +
+        `<span>)</span></div>`;
+
+      muInputs[k] = [...card.querySelectorAll('.mean input')];
+      muInputs[k].forEach((input, axis) => {
+        // Update live while typing; ignore incomplete entries such as "-" or "".
+        input.addEventListener('input', () => {
+          const v = parseFloat(input.value);
+          if (!Number.isFinite(v)) return;
+          const mu = [...state.components[k].mu];
+          mu[axis] = v;
+          setMu(k, mu[0], mu[1]);
+        });
+        // On commit, show the value actually in use (clamped to the plot range).
+        input.addEventListener('change', () => refreshMuInputs(k));
+      });
+      refreshMuInputs(k);
 
       for (const key of Object.keys(PARAMS)) {
         const spec = PARAMS[key];
@@ -388,6 +459,65 @@
 
   const stopAll = () => sliders.forEach((s) => setSweeping(s, false));
 
+  // ---- Dragging centers on the plot ------------------------------------------------
+  let drag = null;  // { k, dx, dy }: component index and grab offset in pixels
+
+  function pointerPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    return [e.clientX - rect.left, e.clientY - rect.top];
+  }
+
+  // Index of the center under the pointer (nearest one within reach), or -1.
+  function hitTest(px, py, radius) {
+    let best = -1, bestDist = radius;
+    active().forEach((c, k) => {
+      const [cx, cy] = toPx(c.mu[0], c.mu[1]);
+      const d = Math.hypot(px - cx, py - cy);
+      if (d <= bestDist) { best = k; bestDist = d; }
+    });
+    return best;
+  }
+  const reach = (e) => (e.pointerType === 'mouse' ? 14 : 24);
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const [px, py] = pointerPos(e);
+    const k = hitTest(px, py, reach(e));
+    if (k < 0) return;
+    const [cx, cy] = toPx(...state.components[k].mu);
+    drag = { k, dx: cx - px, dy: cy - py };
+    canvas.setPointerCapture(e.pointerId);
+    canvas.style.cursor = 'grabbing';
+    e.preventDefault();
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const [px, py] = pointerPos(e);
+    if (!drag) {
+      canvas.style.cursor = hitTest(px, py, reach(e)) >= 0 ? 'grab' : '';
+      return;
+    }
+    const [x, y] = toWorld(px + drag.dx, py + drag.dy);
+    setMu(drag.k, Math.round(x * 100) / 100, Math.round(y * 100) / 100);
+    refreshMuInputs(drag.k);
+  });
+
+  const endDrag = () => {
+    if (!drag) return;
+    drag = null;
+    canvas.style.cursor = '';
+  };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  // On touch screens, a touch that starts on a center drags it instead of
+  // scrolling the page; touches elsewhere on the plot still scroll.
+  canvas.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    const rect = canvas.getBoundingClientRect();
+    if (hitTest(t.clientX - rect.left, t.clientY - rect.top, 24) >= 0) e.preventDefault();
+  }, { passive: false });
+
   // ---- Events --------------------------------------------------------------------
   countSelect.addEventListener('change', () => {
     stopAll();
@@ -398,7 +528,7 @@
   document.getElementById('stop-btn').addEventListener('click', stopAll);
   document.getElementById('reset-btn').addEventListener('click', () => {
     stopAll();
-    state.components = DEFAULTS.map((c) => ({ ...c, mu: [...c.mu] }));
+    state.components = cloneDefaults();
     buildControls();
     draw();
   });
