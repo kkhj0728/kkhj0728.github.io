@@ -16,13 +16,15 @@ const PARAMS = {
 
 // ---- Sampler controls ---------------------------------------------------------
 const samplerUi = {
-  eps: document.getElementById('eps-slider'), epsValue: document.getElementById('eps-value'),
-  steps: document.getElementById('steps-slider'), stepsValue: document.getElementById('steps-value'),
-  count: document.getElementById('count-slider'), countValue: document.getElementById('count-value'),
+  // Typed settings.
+  eps: document.getElementById('eps-input'),
+  steps: document.getElementById('steps-input'), stepsHint: document.getElementById('steps-hint'),
+  count: document.getElementById('count-input'),
+  levels: document.getElementById('levels-input'),
+  // Sliders.
   rate: document.getElementById('rate-slider'), rateValue: document.getElementById('rate-value'),
   trail: document.getElementById('trail-select'),
   method: document.getElementById('method-select'),
-  levels: document.getElementById('levels-slider'), levelsValue: document.getElementById('levels-value'),
   smax: document.getElementById('smax-slider'), smaxValue: document.getElementById('smax-value'),
   smin: document.getElementById('smin-slider'), sminValue: document.getElementById('smin-value'),
   formula: document.getElementById('sampler-formula'),
@@ -73,14 +75,13 @@ function refreshSamplerUi() {
     ? 'Final step size <i>&epsilon;</i>'
     : 'Step size <i>&epsilon;</i>';
 
-  samplerUi.epsValue.textContent = sampler.eps < 0.01 ? sampler.eps.toFixed(4) : sampler.eps.toFixed(3);
-  samplerUi.stepsValue.textContent = annealed
-    ? `${sampler.steps}  (${Math.round(sampler.steps / L)} per level)`
-    : sampler.steps;
-  samplerUi.levelsValue.textContent = sampler.levels;
+  // Typed boxes show the value in use, except the one being typed in.
+  for (const key of ['eps', 'steps', 'count', 'levels']) {
+    if (document.activeElement !== samplerUi[key]) samplerUi[key].value = String(sampler[key]);
+  }
+  samplerUi.stepsHint.textContent = annealed ? `${Math.round(sampler.steps / L)} per level` : '';
   samplerUi.smaxValue.textContent = sampler.sigmaMax.toFixed(1);
   samplerUi.sminValue.textContent = sampler.sigmaMin.toFixed(2);
-  samplerUi.countValue.textContent = sampler.count;
   samplerUi.rateValue.textContent = `${sampler.rate} steps/s`;
   samplerUi.run.textContent = sampler.running ? 'Pause' : 'Run';
   samplerUi.status.textContent = annealed
@@ -103,25 +104,35 @@ function setSamplerRunning(on) {
 }
 
 // Sampler controls. Step size and playback speed apply immediately; changing
-// the number of samples or steps starts a new run.
-samplerUi.eps.addEventListener('input', () => {
-  sampler.eps = Math.pow(10, parseFloat(samplerUi.eps.value));  // log-scale slider
-  refreshSamplerUi();
-  if (!running) draw();
-});
+// the number of samples, steps or noise levels starts a new run.
+
+// Typed settings are applied when the entry is committed (Enter or leaving the
+// box): the value is limited to the box's min/max, and anything that is not a
+// number is discarded in favour of the value in use.
+function onCommit(input, key, { integer, restart }) {
+  input.addEventListener('change', () => {
+    const lo = parseFloat(input.min), hi = parseFloat(input.max);
+    let v = parseFloat(input.value);
+    if (Number.isFinite(v)) {
+      v = Math.min(hi, Math.max(lo, integer ? Math.round(v) : v));
+      if (v !== sampler[key]) {
+        sampler[key] = v;
+        if (restart) restartSampler();
+      }
+    }
+    input.value = String(sampler[key]);
+    refreshSamplerUi();
+    draw();
+  });
+}
+onCommit(samplerUi.eps, 'eps', { integer: false, restart: false });
+onCommit(samplerUi.steps, 'steps', { integer: true, restart: true });
+onCommit(samplerUi.count, 'count', { integer: true, restart: true });
+onCommit(samplerUi.levels, 'levels', { integer: true, restart: true });
+
 samplerUi.rate.addEventListener('input', () => {
   sampler.rate = parseInt(samplerUi.rate.value, 10);
   refreshSamplerUi();
-});
-samplerUi.steps.addEventListener('input', () => {
-  sampler.steps = parseInt(samplerUi.steps.value, 10);
-  restartSampler();
-  draw();
-});
-samplerUi.count.addEventListener('input', () => {
-  sampler.count = parseInt(samplerUi.count.value, 10);
-  restartSampler();
-  draw();
 });
 // Changing the method or the noise schedule also starts a new run.
 const restartOn = (el, event, apply) => el.addEventListener(event, () => {
@@ -130,7 +141,6 @@ const restartOn = (el, event, apply) => el.addEventListener(event, () => {
   draw();
 });
 restartOn(samplerUi.method, 'change', () => { sampler.method = samplerUi.method.value; });
-restartOn(samplerUi.levels, 'input', () => { sampler.levels = parseInt(samplerUi.levels.value, 10); });
 restartOn(samplerUi.smax, 'input', () => { sampler.sigmaMax = parseFloat(samplerUi.smax.value); });
 restartOn(samplerUi.smin, 'input', () => { sampler.sigmaMin = parseFloat(samplerUi.smin.value); });
 samplerUi.trail.addEventListener('change', () => {
@@ -150,15 +160,11 @@ document.getElementById('restart-btn').addEventListener('click', () => {
   draw();
 });
 
-// ---- Camera controls ----------------------------------------------------------
-const pitchSlider = document.getElementById('pitch-slider');
-const azSlider = document.getElementById('az-slider');
-
+// ---- Camera ---------------------------------------------------------------------
+// The view is tilted and rotated by dragging on the plot (see below).
 function setCamera(az, pitch) {
   cam.az = ((az + 180) % 360 + 360) % 360 - 180;  // wrap to [-180, 180)
   cam.pitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, pitch));
-  azSlider.value = cam.az;
-  pitchSlider.value = cam.pitch;
   draw();
 }
 
@@ -407,8 +413,6 @@ document.getElementById('reset-btn').addEventListener('click', () => {
   buildControls();
   setCamera(CAM_DEFAULT.az, CAM_DEFAULT.pitch);
 });
-pitchSlider.addEventListener('input', () => setCamera(cam.az, parseFloat(pitchSlider.value)));
-azSlider.addEventListener('input', () => setCamera(parseFloat(azSlider.value), cam.pitch));
 document.getElementById('top-btn').addEventListener('click', () => setCamera(0, 90));
 document.getElementById('tilt-btn').addEventListener('click', () => setCamera(CAM_DEFAULT.az, CAM_DEFAULT.pitch));
 const surfaceCaption = document.getElementById('surface-caption');

@@ -284,6 +284,55 @@ export function drawAxisLabels() {
   ctx.fillText('y', ...project(xAt(NAME_OFFSET), 1, 0));
 }
 
+// ---- Colour scale next to the plot ---------------------------------------------
+// The colour always encodes density, so the scale reads p(x) in the density view
+// and -log p(x), over the range the surface covers, in the energy view. Values
+// increase upward in both, so the ramp is flipped for the energy view.
+const COLORBAR_TICKS = 5;
+const colorbar = {
+  title: document.getElementById('colorbar-title'),
+  ramp: document.getElementById('colorbar-ramp'),
+  ticks: [],
+  shown: '',  // last content written, to avoid touching the page when nothing changed
+};
+{
+  const holder = document.getElementById('colorbar-ticks');
+  for (let n = 0; n < COLORBAR_TICKS; n++) {
+    const tick = document.createElement('span');
+    tick.style.bottom = `${n / (COLORBAR_TICKS - 1) * 100}%`;
+    holder.appendChild(tick);
+    colorbar.ticks.push(tick);
+  }
+}
+const RAMP_STOPS = VIRIDIS.map(([r, g, b]) => `rgb(${r}, ${g}, ${b})`).join(', ');
+
+function formatDensity(v) {
+  if (v === 0) return '0';
+  if (v < 0.001) return v.toExponential(1);
+  return v < 1 ? v.toFixed(3) : v.toFixed(2);
+}
+
+function updateColorbar() {
+  const energy = options.surface === 'energy';
+  const labels = [];
+  for (let n = 0; n < COLORBAR_TICKS; n++) {
+    const f = n / (COLORBAR_TICKS - 1);
+    if (energy) {
+      // The surface is cut off ENERGY_CLIP above its minimum; everything beyond shares the top colour.
+      labels.push((n === COLORBAR_TICKS - 1 ? '≥ ' : '') + (frame.eMin + f * ENERGY_CLIP).toFixed(1));
+    } else {
+      labels.push(formatDensity(f * frame.peak));
+    }
+  }
+  const key = (energy ? 'E|' : 'p|') + labels.join('|');
+  if (key === colorbar.shown) return;
+  colorbar.shown = key;
+  colorbar.title.innerHTML = energy ? '&minus;log&thinsp;<i>p</i>(<i>x</i>)' : '<i>p</i>(<i>x</i>)';
+  // Density: purple (0) at the bottom, yellow (peak) at the top. Energy: flipped.
+  colorbar.ramp.style.background = `linear-gradient(to ${energy ? 'bottom' : 'top'}, ${RAMP_STOPS})`;
+  colorbar.ticks.forEach((tick, n) => { tick.textContent = labels[n]; });
+}
+
 export function draw() {
   updateFrame();
   frame.pis = mixingWeights();
@@ -295,6 +344,7 @@ export function draw() {
   drawSamples();
   drawComponents();
   drawAxisLabels();
+  updateColorbar();
 }
 
 export function resize() {
