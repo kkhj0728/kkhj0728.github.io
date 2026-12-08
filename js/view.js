@@ -17,16 +17,16 @@ export const PITCH_MIN = 15, PITCH_MAX = 90;  // 90 degrees = looking straight d
 export const cam = { ...CAM_DEFAULT };
 // surface: 'density' plots p(x); 'energy' plots -log p(x).
 // noise: noise level sigma of the displayed distribution (0 = the clean mixture).
-// followSampler: during an annealed run, display the sampler's current noise
-// level instead, so the surface and arrows are what the samples actually follow.
+// During an annealed run the sampler's current noise level is displayed instead,
+// so the surface and arrows are what the samples actually follow.
 // showSamples: draw the Langevin samples (off in the panels without a sampler).
 export const options = {
-  showScore: true, showSamples: true, surface: 'density', noise: 0, followSampler: true,
+  showScore: true, showSamples: true, surface: 'density', noise: 0,
 };
 
 // Is the display currently tied to the sampler's noise level?
 export const isFollowing = () =>
-  options.showSamples && options.followSampler && sampler.method === 'annealed' && sampler.t > 0;
+  options.showSamples && sampler.method === 'annealed' && sampler.t > 0;
 
 // Noise level sigma of the distribution being displayed.
 export const displayNoise = () =>

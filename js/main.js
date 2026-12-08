@@ -44,7 +44,6 @@ const samplerUi = {
 // ---- Displayed noise level ---------------------------------------------------
 const noiseSlider = document.getElementById('noise-slider');
 const noiseValue = document.getElementById('noise-value');
-const followCheck = document.getElementById('follow-check');
 
 // While the display follows an annealed run, the slider shows the sampler's
 // current level and is locked; otherwise it is the viewer's own setting.
@@ -56,11 +55,6 @@ function refreshNoiseUi() {
 }
 noiseSlider.addEventListener('input', () => {
   options.noise = parseFloat(noiseSlider.value);
-  refreshNoiseUi();
-  draw();
-});
-followCheck.addEventListener('change', () => {
-  options.followSampler = followCheck.checked;
   refreshNoiseUi();
   draw();
 });
@@ -354,7 +348,7 @@ function buildControls() {
         `<span class="value"></span></div>` +
         `<div class="param-row">` +
         `<input type="range" id="${id}" min="${spec.min}" max="${spec.max}" step="${spec.step}">` +
-        `<button type="button" class="sweep" title="Sweep ${spec.label.toLowerCase()} of component ${k + 1}" aria-pressed="false">▶</button>` +
+        `<button type="button" class="sweep" data-panels="free" title="Sweep ${spec.label.toLowerCase()} of component ${k + 1}" aria-pressed="false">▶</button>` +
         `</div>`;
       const s = {
         comp: k, key,
@@ -608,7 +602,6 @@ const PANELS = {
   score:    { preset: 'default',  samples: false },
   sampling: { preset: 'weights',  samples: true },
   schedule: { preset: 'weights',  samples: true, sampler: { method: 'annealed', schedule: 'fixed' } },
-  step:     { preset: 'unstable', samples: true },
   free:     { preset: null,       samples: true },   // keeps the current configuration
 };
 const app = document.getElementById('app');
@@ -627,8 +620,6 @@ function setPanel(name) {
   options.showSamples = panel.samples;
   if (panel.preset) {
     options.noise = 0;
-    options.followSampler = true;
-    followCheck.checked = true;
     const preset = PRESETS[panel.preset];
     applyPreset({ ...preset, sampler: { ...preset.sampler, ...panel.sampler } }, false);
     setSurface('density');

@@ -54,7 +54,6 @@ h1 { font-size: 1.5rem; margin: 0 0 4px; }
 main[data-tab="score"] [data-panels]:not([data-panels~="score"]) { display: none !important; }
 main[data-tab="sampling"] [data-panels]:not([data-panels~="sampling"]) { display: none !important; }
 main[data-tab="schedule"] [data-panels]:not([data-panels~="schedule"]) { display: none !important; }
-main[data-tab="step"] [data-panels]:not([data-panels~="step"]) { display: none !important; }
 main[data-tab="free"] [data-panels]:not([data-panels~="free"]) { display: none !important; }
 
 .lesson { margin: 0 0 14px; font-size: 0.92rem; }

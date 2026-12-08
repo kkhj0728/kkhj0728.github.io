@@ -15,13 +15,12 @@
     <button type="button" data-tab="score">Energy, score and noise</button>
     <button type="button" data-tab="sampling">Plain vs annealed</button>
     <button type="button" data-tab="schedule">Fixed vs decreasing step</button>
-    <button type="button" data-tab="step">Step size</button>
     <button type="button" data-tab="free">Free exploration</button>
   </nav>
 
   <section class="lesson" data-panels="score">
     <h2>The score is the slope of the energy, and noise fills the gaps between the modes</h2>
-    <p><b>Try:</b> switch <b>Surface</b> between <i>p</i>(<i>x</i>) and &minus;log&thinsp;<i>p</i>(<i>x</i>). Then raise the <b>Noise level</b> slowly from 0 in both views. You can also move the centers and sweep the weights and variances.</p>
+    <p><b>Try:</b> switch <b>Surface</b> between <i>p</i>(<i>x</i>) and &minus;log&thinsp;<i>p</i>(<i>x</i>). Then raise the <b>Noise level</b> slowly from 0 in both views. You can also move the centers and change the weights and variances.</p>
     <p><b>Observe:</b> on the <i>p</i>(<i>x</i>) surface the regions between and around the modes look flat, yet the score arrows there are long; on the &minus;log&thinsp;<i>p</i>(<i>x</i>) surface the arrows simply point downhill everywhere. With rising noise all components widen together, overlap, and finally merge into one broad hump, and the barriers between the wells of the energy disappear.</p>
     <p><b>Why:</b> the score &nabla;log&thinsp;<i>p</i>(<i>x</i>) is the downhill direction of the energy <i>E</i>(<i>x</i>) = &minus;log&thinsp;<i>p</i>(<i>x</i>), the landscape Langevin sampling moves on; the density plot hides it wherever <i>p</i> is small. Adding noise of level <i>&sigma;</i> turns <i>p</i> into <i>p<sub>&sigma;</sub></i>, in which every Gaussian has its variance increased by <i>&sigma;</i>&sup2;. A small <i>&sigma;</i> keeps the detail but leaves the regions between modes nearly empty; a large <i>&sigma;</i> fills them in, so samples can travel between modes, but erases the detail. No single level does both, which is the reason for annealing.</p>
   </section>
@@ -38,13 +37,6 @@
     <p><b>Try:</b> both runs here are annealed, on the two modes weighted 80&nbsp;% and 20&nbsp;%; only the step size rule differs. Press <b>Run</b> with the fixed step size 0.01. Set <b>Step size</b> to 1 and run again. Then switch <b>Step size rule</b> to Decreasing, set the base step size back to 0.01, and run.</p>
     <p><b>Observe:</b> the small fixed step ends with tight clusters but the wrong split, about 60&nbsp;% / 40&nbsp;%. The large fixed step leaves the samples smeared far beyond the dashed circles. The decreasing step ends with tight clusters and a split close to 80&nbsp;% / 20&nbsp;%; its samples turn from red to white as the step shrinks.</p>
     <p><b>Why:</b> the noised distribution is wide at the first levels and narrow at the last. A step small enough for the last level is too short to move samples across the wide early distribution, so they never spread in proportion to the weights. A step large enough for the early levels is too coarse for the narrow final one, so the samples cannot settle. Scaling the step as <i>&eta;<sub>&ell;</sub></i> = <i>&delta;</i>&thinsp;<i>&sigma;<sub>&ell;</sub></i>&sup2;&thinsp;/&thinsp;<i>&sigma;</i><sub>1</sub>&sup2; gives long steps where the density is smooth and short ones where it is sharp.</p>
-  </section>
-
-  <section class="lesson" data-panels="step">
-    <h2>The step size is a trade-off</h2>
-    <p><b>Try:</b> the modes are narrow (variance 0.15) and the step size is 0.4. Press <b>Run</b>. Then set <b>Step size</b> to 0.05 and run again, and finally to 0.001.</p>
-    <p><b>Observe:</b> at 0.4 the samples overshoot further on every step and leave the plot. At 0.05 they settle into the modes. At 0.001 most are still on their way when the 100 steps are used up.</p>
-    <p><b>Why:</b> near a mode of variance <i>v</i>, one step multiplies a sample's offset from the center by (1 &minus; <i>&eta;</i>/<i>v</i>). Once <i>&eta;</i> exceeds 2<i>v</i> (0.3 here) that factor is below &minus;1 and the offset grows; a very small <i>&eta;</i> barely moves the sample. Even below the limit a large step leaves the clusters too wide: at 0.2 they are stable but spread well beyond the dashed circles. Annealed sampling scales the step size with <i>&sigma;<sub>&ell;</sub></i>&sup2; to keep it matched to the width of the distribution at each level.</p>
   </section>
 
   <section class="lesson" data-panels="free">
@@ -66,8 +58,9 @@
     <span id="surface-caption"></span>
     Arrows show the score &nabla;log&thinsp;<i>p</i>(<i>x</i>); their length grows with its magnitude but saturates.
     With a noise level <i>&sigma;</i> above zero, the surface, arrows and circles show the noised distribution, in which every Gaussian is widened by <i>&sigma;</i>&sup2;.
+    <span data-panels="sampling schedule free">During an annealed run they show the noise level the sampler is currently using.</span>
     Dashed circles mark one standard deviation around each center.
-    <span data-panels="sampling schedule step free">Dots and trajectories are the Langevin samples, coloured by step size: red = large (the high-noise levels run first), white = small (the final, lowest-noise level).</span>
+    <span data-panels="sampling schedule free">Dots and trajectories are the Langevin samples, coloured by step size: red = large (the high-noise levels run first), white = small (the final, lowest-noise level).</span>
     Drag the plot to tilt and rotate it; drag a numbered center to move it.
   </p>
 
@@ -92,14 +85,13 @@
     <button id="tilt-btn" type="button">3D view</button>
   </div>
 
-  <div class="toolbar" data-panels="score sampling schedule free">
+  <div class="toolbar" data-panels="score free">
     <label for="noise-slider" data-panels="score free">Noise level <i>&sigma;</i></label>
     <input type="range" id="noise-slider" min="0" max="6" step="0.05" value="0" data-panels="score free">
     <span class="value" id="noise-value" data-panels="score free"></span>
-    <label class="check" data-panels="sampling schedule free"><input type="checkbox" id="follow-check" checked> Follow the sampler's noise level during an annealed run</label>
   </div>
 
-  <section class="card sampler" aria-label="Langevin sampling" data-panels="sampling schedule step free">
+  <section class="card sampler" aria-label="Langevin sampling" data-panels="sampling schedule free">
     <h2>Langevin sampling</h2>
     <div class="toolbar" style="margin-top: 6px" data-panels="sampling free">
       <label for="method-select">Method</label>
@@ -110,9 +102,9 @@
     </div>
     <p class="formula" id="sampler-formula"></p>
     <div class="fields">
-      <label class="field" data-panels="schedule step free"><span id="eta-label"></span>
+      <label class="field" data-panels="schedule free"><span id="eta-label"></span>
         <input type="number" id="eta-input" min="0.0001" max="1" step="any" value="0.01"></label>
-      <label class="field" data-panels="step free"><span>Number of steps</span>
+      <label class="field" data-panels="free"><span>Number of steps</span>
         <input type="number" id="steps-input" min="20" max="2000" step="10" value="500">
         <span class="hint" id="steps-hint"></span></label>
       <label class="field annealed-only" data-panels="schedule free"><span>Step size rule</span>
@@ -169,10 +161,10 @@
       <option value="2">2</option>
       <option value="3" selected>3</option>
     </select>
-    <label for="speed-slider">Sweep speed</label>
-    <input type="range" id="speed-slider" min="0.1" max="1" step="0.05" value="0.3">
+    <label for="speed-slider" data-panels="free">Sweep speed</label>
+    <input type="range" id="speed-slider" min="0.1" max="1" step="0.05" value="0.3" data-panels="free">
     <span class="spacer"></span>
-    <button id="stop-btn" type="button">Stop sweeps</button>
+    <button id="stop-btn" type="button" data-panels="free">Stop sweeps</button>
     <button id="reset-btn" type="button">Reset</button>
   </div>
 
