@@ -85,6 +85,12 @@ python3 -m http.server
   **Top view** looks straight down, like a heat map.
 - **Noise level σ** shows the noised distribution $p_\sigma$ in place of the clean one.
 
+**Presets**
+
+Four buttons set up the mixture and the sampler in one click, each with a short instruction:
+the default setup; two separated modes with unequal weights; a step size too large for narrow
+modes; and annealing with too little noise to merge the modes.
+
 **The mixture**
 
 - Choose two or three components.
@@ -99,8 +105,11 @@ python3 -m http.server
   total number of steps and the number of samples; press Enter or leave the box to apply. For
   annealed sampling, also type the number of noise levels and set the largest and smallest
   noise with their sliders.
-- **Run / Pause**, **Step** and **Restart** control the run. Samples start uniformly at random
-  on $[-5, 5]^2$.
+- **Run / Pause**, **Step** and **Restart** control the run.
+- **Start** chooses where the samples begin: uniformly at random on $[-5, 5]^2$, or all at one
+  point, which is set by clicking on the plot.
+- Below the buttons, the share of samples in each component is shown next to that component's
+  weight. A sample is counted for the component it most likely came from.
 - Samples and their trajectories are coloured by step size: red for the large steps of the early
   levels, fading to white for the small steps of the final level.
 - With **Follow the sampler's noise level** ticked, the surface and arrows show the noise level
@@ -114,41 +123,26 @@ long. In the $-\log p(x)$ view the arrows simply point downhill everywhere. The 
 slope of the energy, not of the density, and the energy is the landscape Langevin sampling
 actually moves on.
 
-**2. Weights barely change the score near a mode.**
-Sweep one component's weight: its peak in the $p(x)$ view rises and falls strongly, but in the
-energy view its well only shifts up or down by the constant $-\log \pi_k$ and keeps its shape, and
-the arrows inside it hardly move. Close to a mode the score carries almost no information about
-how much probability mass that mode holds.
-
-**3. Plain Langevin sampling gets the mode weights wrong.**
+**2. Plain Langevin sampling gets the mode weights wrong; annealing recovers them.**
 Make the weights unequal and run the plain sampler: each sample settles in whichever mode is
 nearest to its starting point, so the share of samples per mode reflects the starting positions,
-not the weights. This follows from observation 2, and from the low-density barrier between
-modes, which a sample almost never crosses. In a test with two well-separated modes weighted
-0.8 / 0.2 (2000 samples, 2000 steps), plain sampling put 52 % of the samples in the heavier
-mode.
+not the weights. Close to a mode the score says almost nothing about how much probability mass
+that mode holds, and a sample almost never crosses the low-density barrier between modes.
+Now run the annealed sampler with the display following its noise level. In the early,
+high-noise levels (red) the modes are merged into one broad distribution, so the samples move
+freely across it and split between the regions in proportion to their mass; as the noise drops
+(fading to white) the modes separate and the samples are refined in place. In a test with two
+well-separated modes weighted 0.8 / 0.2 (2000 samples, 2000 steps), plain sampling put 52 % of
+the samples in the heavier mode and annealed sampling 79 %.
 
-**4. Noise connects the modes.**
-Raise the noise level: the components widen together, overlap and finally merge into a single
-broad hump, and the arrows far from the centers now point towards the whole mixture with a
-strength that depends on the weights. In the energy view, the barriers between the wells
-disappear.
-
-**5. Annealing recovers the weights.**
-Run the annealed sampler with the display following its noise level. In the early, high-noise
-levels (red) the samples move freely across the merged distribution and split between the
-regions in proportion to their mass; as the noise drops (fading to white) the modes separate and
-the samples are refined in place. In the same 0.8 / 0.2 test, annealed sampling put 79 % of the
-samples in the heavier mode.
-
-**6. The step size is a trade-off.**
+**3. The step size is a trade-off.**
 A small step size moves the samples slowly, so a run may end before they have settled. A large
 one makes the update unstable: for a Gaussian of variance $v$ the samples diverge once the step
 size exceeds about $2v$, which is easy to trigger with a small variance or a large ratio
 $\sigma_1 / \sigma_L$. Scaling the step size with $\sigma_i^2$ in annealed sampling keeps it
 matched to the width of the distribution at each level.
 
-**7. The final samples still carry the smallest noise.**
+**4. The final samples still carry the smallest noise.**
 Annealed sampling ends at noise level $\sigma_L$, not zero, so its samples follow
 $p_{\sigma_L}$: each cluster is slightly wider than the target, with variance
 $s_k^2 + \sigma_L^2$. A smaller $\sigma_L$ reduces this, at the cost of more levels or smaller

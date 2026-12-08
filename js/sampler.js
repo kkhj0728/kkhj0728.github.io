@@ -1,6 +1,6 @@
 // Plain and annealed Langevin sampling on the mixture. No DOM access here.
 
-import { mixingWeights, score } from './mixture.js';
+import { active, mixingWeights, score } from './mixture.js';
 
 // ---- Langevin sampling ------------------------------------------------------
 // Plain (unadjusted) Langevin dynamics on the current mixture:
@@ -29,6 +29,8 @@ export const sampler = {
   sigmaMin: 0.3,   // smallest noise level sigma_L
   rate: 40,        // playback speed, steps per second
   trail: 50,       // trajectory length drawn: 0 = off, -1 = full
+  start: 'random', // 'random': uniform on the initial square; 'point': all at startPoint
+  startPoint: [0, 0],
   t: 0,            // steps taken so far
   running: false,
   budget: 0,       // fractional steps owed by the animation clock
@@ -86,8 +88,35 @@ export function resetSampler() {
   buildSchedule();
   sampler.hist = new Float32Array((sampler.steps + 1) * sampler.count * 2);
   for (let n = 0; n < sampler.count * 2; n++) {
-    sampler.hist[n] = (Math.random() * 2 - 1) * INIT_RANGE;
+    sampler.hist[n] = sampler.start === 'point'
+      ? sampler.startPoint[n % 2]
+      : (Math.random() * 2 - 1) * INIT_RANGE;
   }
+}
+
+// Share of the current samples belonging to each component, to compare with the
+// mixing weights. A sample is counted for the component it most likely came
+// from, judged by the component densities alone (the weights are ignored, since
+// they are what is being checked). Samples for which inside(x, y) is false, or
+// that are not finite, are reported separately as `outside`.
+export function modeShares(inside) {
+  const comps = active();
+  const counts = new Array(comps.length).fill(0);
+  let outside = 0;
+  if (!sampler.hist) return { shares: counts, outside: 0 };
+  const base = sampler.t * sampler.count * 2;
+  for (let i = 0; i < sampler.count; i++) {
+    const x = sampler.hist[base + 2 * i], y = sampler.hist[base + 2 * i + 1];
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !inside(x, y)) { outside++; continue; }
+    let best = 0, bestLog = -Infinity;
+    comps.forEach((c, k) => {
+      const dx = x - c.mu[0], dy = y - c.mu[1];
+      const l = -Math.log(c.variance) - (dx * dx + dy * dy) / (2 * c.variance);
+      if (l > bestLog) { bestLog = l; best = k; }
+    });
+    counts[best]++;
+  }
+  return { shares: counts.map((c) => c / sampler.count), outside: outside / sampler.count };
 }
 
 // Take one Langevin step for every sample. Returns false when finished.

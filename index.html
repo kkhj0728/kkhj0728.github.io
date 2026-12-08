@@ -31,6 +31,15 @@
   </p>
 
   <div class="toolbar">
+    <span>Presets</span>
+    <button type="button" data-preset="default">Default</button>
+    <button type="button" data-preset="weights">Unequal weights</button>
+    <button type="button" data-preset="unstable">Unstable step size</button>
+    <button type="button" data-preset="lowNoise">Too little noise</button>
+  </div>
+  <p class="preset-hint" id="preset-hint" hidden></p>
+
+  <div class="toolbar">
     <label for="surface-select">Surface</label>
     <select id="surface-select">
       <option value="density" selected>p(x)</option>
@@ -94,9 +103,16 @@
         <option value="50" selected>Last 50 steps</option>
         <option value="-1">Full</option>
       </select>
+      <label for="start-select">Start</label>
+      <select id="start-select">
+        <option value="random" selected>Random</option>
+        <option value="point">One point</option>
+      </select>
+      <span class="status" id="start-hint"></span>
       <span class="spacer"></span>
       <span class="status" id="sampler-status"></span>
     </div>
+    <div class="shares" id="sampler-shares"></div>
   </section>
 
   <div class="toolbar">

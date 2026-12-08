@@ -358,6 +358,25 @@ export function resize() {
   draw();
 }
 
+// Point on the surface under the canvas pixel (sx, sy), as [x, y], or null if
+// the pixel is off the plotted area. All points on one line of sight share a
+// pixel, so walk that line from the viewer's side down to the xy plane and take
+// the first point at or below the surface.
+export function pick(sx, sy) {
+  // Where the line of sight meets the plane z = 0.
+  const xr = (sx - frame.cx) / frame.s;
+  const yr = -(sy - frame.cy) / (frame.s * frame.sp);
+  const x0 = xr * frame.ca + yr * frame.sa;
+  const y0 = -xr * frame.sa + yr * frame.ca;
+  // Direction towards the viewer.
+  const dx = -frame.cp * frame.sa, dy = -frame.cp * frame.ca, dz = frame.sp;
+  for (let t = Z_MAX * 1.1 / dz; t > 0; t -= 0.03) {
+    const x = x0 + t * dx, y = y0 + t * dy;
+    if (inDomain(x, y) && heightAt(x, y) >= t * dz) return [x, y];
+  }
+  return inDomain(x0, y0) ? [x0, y0] : null;
+}
+
 export const inDomain = (x, y) =>
   x >= view.xMin && x <= view.xMax && y >= view.yMin && y <= view.yMax;
 
@@ -365,6 +384,16 @@ export const inDomain = (x, y) =>
 export function drawSamples() {
   const { count, hist, t } = sampler;
   if (!hist) return;
+
+  // Chosen start point, when all samples start from one place: a small cross.
+  if (sampler.start === 'point') {
+    const [x, y] = sampler.startPoint;
+    const [sx, sy] = project(x, y, heightAt(x, y) + 0.04);
+    ctx.beginPath();
+    ctx.moveTo(sx - 7, sy); ctx.lineTo(sx + 7, sy);
+    ctx.moveTo(sx, sy - 7); ctx.lineTo(sx, sy + 7);
+    strokeHalo(1.5);
+  }
 
   // Trajectories: drawn on top without occlusion, subsampled to a vertex
   // budget. Each segment is coloured by the step size of the level that made it.

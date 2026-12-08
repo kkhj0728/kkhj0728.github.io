@@ -1,9 +1,11 @@
 // Wiring: sliders, buttons, dragging on the plot and the animation loop.
 
 import { state, active, cloneDefaults, mixingWeights } from './mixture.js';
-import { sampler, stepSize, currentLevel, resetSampler, samplerStep, advanceSampler } from './sampler.js';
 import {
-  view, cam, options, frame, canvas, markers, draw, resize, isFollowing, displayNoise,
+  sampler, stepSize, currentLevel, resetSampler, samplerStep, advanceSampler, modeShares,
+} from './sampler.js';
+import {
+  view, cam, options, frame, canvas, markers, draw, resize, isFollowing, displayNoise, pick, inDomain,
   CAM_DEFAULT, PITCH_MIN, PITCH_MAX, ENERGY_CLIP,
 } from './view.js';
 
@@ -32,6 +34,9 @@ const samplerUi = {
   annealedOnly: [...document.querySelectorAll('.annealed-only')],
   run: document.getElementById('run-btn'),
   status: document.getElementById('sampler-status'),
+  shares: document.getElementById('sampler-shares'),
+  start: document.getElementById('start-select'),
+  startHint: document.getElementById('start-hint'),
 };
 
 // ---- Displayed noise level ---------------------------------------------------
@@ -58,8 +63,27 @@ followCheck.addEventListener('change', () => {
   draw();
 });
 
+// Share of the samples in each component next to that component's weight.
+function refreshShares() {
+  const pis = mixingWeights();
+  const { shares, outside } = modeShares(inDomain);
+  const pct = (f) => `${Math.round(f * 100)} %`;
+  const parts = shares.map((f, k) =>
+    `<span>Component ${k + 1}: <b>${pct(f)}</b> (weight ${pct(pis[k])})</span>`);
+  if (outside > 0) parts.push(`<span>outside the plot: <b>${pct(outside)}</b></span>`);
+  samplerUi.shares.innerHTML = `<span>Samples per component &mdash;</span>` + parts.join('');
+}
+
 function refreshSamplerUi() {
   refreshNoiseUi();
+  refreshShares();
+  samplerUi.method.value = sampler.method;
+  samplerUi.smax.value = sampler.sigmaMax;
+  samplerUi.smin.value = sampler.sigmaMin;
+  samplerUi.start.value = sampler.start;
+  samplerUi.startHint.textContent = sampler.start === 'point'
+    ? `click the plot to move the start point, now (${sampler.startPoint.map((v) => v.toFixed(1)).join(', ')})`
+    : '';
   const annealed = sampler.method === 'annealed';
   const L = sampler.sigmas.length;
   const level = currentLevel();
@@ -147,6 +171,7 @@ samplerUi.trail.addEventListener('change', () => {
   sampler.trail = parseInt(samplerUi.trail.value, 10);
   draw();
 });
+restartOn(samplerUi.start, 'change', () => { sampler.start = samplerUi.start.value; });
 samplerUi.run.addEventListener('click', () => setSamplerRunning(!sampler.running));
 document.getElementById('step-btn').addEventListener('click', () => {
   if (sampler.t >= sampler.steps) restartSampler();
@@ -197,6 +222,7 @@ function setMu(k, x, y) {
   const mu = state.components[k].mu;
   mu[0] = clampMu(x, 0);
   mu[1] = clampMu(y, 1);
+  refreshShares();
   draw();
 }
 
@@ -209,6 +235,7 @@ function refreshLabels() {
       ? `${v.toFixed(2)}  (π = ${pis[s.comp].toFixed(2)})`
       : `${v.toFixed(2)}  (σ = ${Math.sqrt(v).toFixed(2)})`;
   }
+  refreshShares();
 }
 
 function setParam(s, value) {
@@ -330,7 +357,10 @@ const stopAll = () => sliders.forEach((s) => setSweeping(s, false));
 
 // ---- Dragging on the plot: move a center, or tilt/rotate the view -----------------
 // drag = { type: 'mu', k, x0, y0, mu0 } | { type: 'cam', x0, y0, az0, pitch0 }
+// A press and release without movement, off the center markers, is a click: it
+// sets the samples' start point when the sampler starts from a chosen point.
 let drag = null;
+const CLICK_SLOP = 4;  // pixels of movement still counted as a click
 
 function pointerPos(e) {
   const rect = canvas.getBoundingClientRect();
@@ -365,12 +395,16 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   const [px, py] = pointerPos(e);
   if (!drag) {
-    canvas.style.cursor = hitTest(px, py, reach(e)) >= 0 ? 'grab' : 'move';
+    canvas.style.cursor = hitTest(px, py, reach(e)) >= 0
+      ? 'grab'
+      : (sampler.start === 'point' ? 'crosshair' : 'move');
     return;
   }
   const dx = px - drag.x0, dy = py - drag.y0;
   if (drag.type === 'cam') {
     // Horizontal drag rotates the plane, vertical drag changes its slope.
+    if (!drag.moved && Math.hypot(dx, dy) <= CLICK_SLOP) return;
+    drag.moved = true;
     setCamera(drag.az0 + dx * 0.4, drag.pitch0 + dy * 0.4);
     return;
   }
@@ -388,7 +422,16 @@ const endDrag = () => {
   drag = null;
   canvas.style.cursor = '';
 };
-canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointerup', (e) => {
+  const click = drag && drag.type === 'cam' && !drag.moved;
+  endDrag();
+  if (!click || sampler.start !== 'point') return;
+  const point = pick(...pointerPos(e));
+  if (!point) return;
+  sampler.startPoint = point.map((v) => Math.round(v * 10) / 10);
+  restartSampler();
+  draw();
+});
 canvas.addEventListener('pointercancel', endDrag);
 
 // On touch screens, a touch that starts on a center drags it instead of
@@ -398,6 +441,65 @@ canvas.addEventListener('touchstart', (e) => {
   const rect = canvas.getBoundingClientRect();
   if (hitTest(t.clientX - rect.left, t.clientY - rect.top, 24) >= 0) e.preventDefault();
 }, { passive: false });
+
+// ---- Presets ---------------------------------------------------------------------
+// Each preset sets the mixture and the sampler to a configuration that shows one
+// behaviour, and says what to do next.
+const SAMPLER_DEFAULTS = {
+  method: 'annealed', eps: 0.01, steps: 500, levels: 10, sigmaMax: 3, sigmaMin: 0.3, count: 30,
+};
+const TWO_UNEQUAL_MODES = [
+  { mu: [-3, 0], w: 1.0, variance: 0.5 },
+  { mu: [3, 0], w: 0.25, variance: 0.5 },
+];
+const PRESETS = {
+  default: {
+    components: null,  // the default three components
+    sampler: {},
+    hint: '',
+  },
+  weights: {
+    components: TWO_UNEQUAL_MODES,
+    sampler: { method: 'plain', count: 200 },
+    hint: 'Two separated modes with weights 80 % and 20 %. Press Run: plain Langevin splits the ' +
+      'samples about evenly, by where they started. Then switch Method to Annealed and run again: ' +
+      'the shares come out close to the weights.',
+  },
+  unstable: {
+    components: cloneDefaults().map((c) => ({ ...c, variance: 0.15 })),
+    sampler: { method: 'plain', eps: 0.4, steps: 100 },
+    hint: 'Narrow modes (variance 0.15) with step size 0.4. Press Run: the samples overshoot further ' +
+      'on every step and leave the plot. Lower the step size below about twice the variance (0.3) ' +
+      'and run again.',
+  },
+  lowNoise: {
+    components: TWO_UNEQUAL_MODES,
+    sampler: { method: 'annealed', sigmaMax: 0.5, sigmaMin: 0.1, count: 200 },
+    hint: 'Annealed sampling whose largest noise (0.5) is too small to merge the two modes. Press ' +
+      'Run: the shares stay near an even split, as with plain Langevin. Raise the largest noise ' +
+      'and run again.',
+  },
+};
+const presetHint = document.getElementById('preset-hint');
+
+function applyPreset(preset) {
+  stopAll();
+  const comps = preset.components || cloneDefaults();
+  const fresh = cloneDefaults();
+  comps.forEach((c, k) => { fresh[k] = { ...c, mu: [...c.mu] }; });
+  state.components = fresh;
+  state.count = comps.length;
+  countSelect.value = String(state.count);
+  Object.assign(sampler, SAMPLER_DEFAULTS, preset.sampler, { start: 'random' });
+  presetHint.textContent = preset.hint;
+  presetHint.hidden = !preset.hint;
+  buildControls();
+  restartSampler();
+  draw();
+}
+for (const button of document.querySelectorAll('[data-preset]')) {
+  button.addEventListener('click', () => applyPreset(PRESETS[button.dataset.preset]));
+}
 
 // ---- Events --------------------------------------------------------------------
 countSelect.addEventListener('change', () => {
