@@ -36,6 +36,7 @@ const samplerUi = {
   status: document.getElementById('sampler-status'),
   shares: document.getElementById('sampler-shares'),
   results: document.getElementById('sampler-results'),
+  schedule: document.getElementById('schedule-select'),
   start: document.getElementById('start-select'),
   startHint: document.getElementById('start-hint'),
 };
@@ -75,32 +76,47 @@ function refreshShares() {
   samplerUi.shares.innerHTML = `<span>Samples per component &mdash;</span>` + parts.join('');
 }
 
-// Outcome of the last finished run of each method on the current mixture, so
-// that plain and annealed sampling can be compared after running one then the other.
-const lastResult = { plain: null, annealed: null };
+// Outcome of the last finished run of each sampling variant on the current
+// mixture, so that two variants can be compared after running one then the other.
+const VARIANTS = {
+  plain: 'Plain',
+  annealed: 'Annealed',                       // decreasing step size
+  fixed: 'Annealed, fixed step',
+};
+const lastResult = { plain: null, annealed: null, fixed: null };
+const currentVariant = () => (sampler.method === 'plain'
+  ? 'plain'
+  : (sampler.schedule === 'fixed' ? 'fixed' : 'annealed'));
+// Which variants each panel compares (all of them where not listed).
+const PANEL_VARIANTS = {
+  sampling: { plain: 'Plain', annealed: 'Annealed' },
+  schedule: { fixed: 'Fixed step', annealed: 'Decreasing step' },
+};
+let currentPanel = 'score';
 
 function refreshResults() {
   const pct = (f) => `${Math.round(f * 100)} %`;
   const show = (r) => (r
     ? r.shares.map(pct).join(' / ') + (r.outside > 0 ? ` (and ${pct(r.outside)} outside the plot)` : '')
     : 'not run yet');
+  const variants = PANEL_VARIANTS[currentPanel] || VARIANTS;
   samplerUi.results.innerHTML =
     `<span>Last finished run &mdash;</span>` +
-    `<span>Plain: <b>${show(lastResult.plain)}</b></span>` +
-    `<span>Annealed: <b>${show(lastResult.annealed)}</b></span>` +
+    Object.entries(variants).map(([key, label]) =>
+      `<span>${label}: <b>${show(lastResult[key])}</b></span>`).join('') +
     `<span>Weights: <b>${mixingWeights().map(pct).join(' / ')}</b></span>`;
 }
 
 // Record the outcome once the current run has used up its steps.
 function noteFinished() {
   if (sampler.t < sampler.steps) return;
-  lastResult[sampler.method] = modeShares(inDomain);
+  lastResult[currentVariant()] = modeShares(inDomain);
   refreshResults();
 }
 
 // The mixture changed: earlier outcomes no longer describe it.
 function clearResults() {
-  lastResult.plain = lastResult.annealed = null;
+  for (const key of Object.keys(lastResult)) lastResult[key] = null;
   refreshResults();
 }
 
@@ -108,6 +124,7 @@ function refreshSamplerUi() {
   refreshNoiseUi();
   refreshShares();
   samplerUi.method.value = sampler.method;
+  samplerUi.schedule.value = sampler.schedule;
   samplerUi.smax.value = sampler.sigmaMax;
   samplerUi.smin.value = sampler.sigmaMin;
   samplerUi.start.value = sampler.start;
@@ -122,14 +139,19 @@ function refreshSamplerUi() {
   const level = currentLevel();
 
   samplerUi.annealedOnly.forEach((el) => { el.hidden = !annealed; });
-  samplerUi.formula.innerHTML = annealed
+  const fixed = annealed && sampler.schedule === 'fixed';
+  samplerUi.formula.innerHTML = fixed
+    ? `For <i>&ell;</i> = <i>L</i>, &hellip;, 1: &nbsp; ` +
+      `<i>x</i> &larr; <i>x</i> + <i>&eta;</i>&thinsp;&nabla;log&thinsp;<i>p</i><sub><i>&sigma;<sub>&ell;</sub></i></sub>(<i>x</i>) + ` +
+      `&radic;(2<i>&eta;</i>)&thinsp;<i>&epsilon;</i>, &nbsp; the same <i>&eta;</i> at every level, &nbsp; <i>&epsilon;</i> ~ N(0, <i>I</i>)`
+    : annealed
     ? `For <i>&ell;</i> = <i>L</i>, &hellip;, 1: &nbsp; ` +
       `<i>x</i> &larr; <i>x</i> + <i>&eta;<sub>&ell;</sub></i>&thinsp;&nabla;log&thinsp;<i>p</i><sub><i>&sigma;<sub>&ell;</sub></i></sub>(<i>x</i>) + ` +
       `&radic;(2<i>&eta;<sub>&ell;</sub></i>)&thinsp;<i>&epsilon;</i>, &nbsp; ` +
       `<i>&eta;<sub>&ell;</sub></i> = <i>&delta;</i>&thinsp;<i>&sigma;<sub>&ell;</sub></i>&sup2;&thinsp;/&thinsp;<i>&sigma;</i><sub>1</sub>&sup2;, &nbsp; <i>&epsilon;</i> ~ N(0, <i>I</i>)`
     : `<i>x</i> &larr; <i>x</i> + <i>&eta;</i>&thinsp;&nabla;log&thinsp;<i>p</i>(<i>x</i>) + ` +
       `&radic;(2<i>&eta;</i>)&thinsp;<i>&epsilon;</i>, &nbsp; <i>&epsilon;</i> ~ N(0, <i>I</i>)`;
-  samplerUi.etaLabel.innerHTML = annealed
+  samplerUi.etaLabel.innerHTML = annealed && !fixed
     ? 'Base step size <i>&delta;</i>'
     : 'Step size <i>&eta;</i>';
 
@@ -207,6 +229,7 @@ samplerUi.trail.addEventListener('change', () => {
   draw();
 });
 restartOn(samplerUi.start, 'change', () => { sampler.start = samplerUi.start.value; });
+restartOn(samplerUi.schedule, 'change', () => { sampler.schedule = samplerUi.schedule.value; });
 samplerUi.run.addEventListener('click', () => setSamplerRunning(!sampler.running));
 document.getElementById('step-btn').addEventListener('click', () => {
   if (sampler.t >= sampler.steps) restartSampler();
@@ -486,7 +509,7 @@ canvas.addEventListener('touchstart', (e) => {
 // behaviour, and says what to do next.
 const SAMPLER_DEFAULTS = {
   method: 'annealed', eta: 0.01, steps: 500, levels: 10, sigmaMax: 3, sigmaMin: 0.3, count: 30,
-  start: 'gaussian',
+  start: 'gaussian', schedule: 'scaled',
 };
 const TWO_UNEQUAL_MODES = [
   { mu: [-3, 0], w: 1.0, variance: 0.5 },
@@ -583,8 +606,8 @@ window.addEventListener('resize', resize);
 // free one resets the page to that panel's starting configuration.
 const PANELS = {
   score:    { preset: 'default',  samples: false },
-  noise:    { preset: 'default',  samples: false },
   sampling: { preset: 'weights',  samples: true },
+  schedule: { preset: 'weights',  samples: true, sampler: { method: 'annealed', schedule: 'fixed' } },
   step:     { preset: 'unstable', samples: true },
   free:     { preset: null,       samples: true },   // keeps the current configuration
 };
@@ -594,6 +617,7 @@ const tabButtons = [...document.querySelectorAll('.tabs [data-tab]')];
 function setPanel(name) {
   if (!PANELS[name]) name = 'score';
   const panel = PANELS[name];
+  currentPanel = name;
   app.setAttribute('data-tab', name);
   for (const button of tabButtons) {
     const on = button.dataset.tab === name;
@@ -605,9 +629,11 @@ function setPanel(name) {
     options.noise = 0;
     options.followSampler = true;
     followCheck.checked = true;
-    applyPreset(PRESETS[panel.preset], false);
+    const preset = PRESETS[panel.preset];
+    applyPreset({ ...preset, sampler: { ...preset.sampler, ...panel.sampler } }, false);
     setSurface('density');
   } else {
+    refreshResults();
     refreshSamplerUi();
     draw();
   }

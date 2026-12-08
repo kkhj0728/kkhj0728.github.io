@@ -11,7 +11,9 @@ import { active, mixingWeights, score } from './mixture.js';
 // l = L, down to the smallest, l = 1. At level l it uses the score of the noised
 // distribution p_sigma_l and the step size
 //   eta_l = delta * sigma_l^2 / sigma_1^2,
-// so delta is the step size of the last (smallest) level. The total number of
+// so delta is the step size of the last (smallest) level. For comparison, the
+// schedule can instead be 'fixed': the same step size eta at every level, while
+// the noise level still decreases. The total number of
 // steps is split evenly over the levels, and each level starts where the one
 // above it finished.
 //
@@ -30,7 +32,8 @@ const COLOR_SMALL = [255, 255, 255];   // white: smallest step size
 export const sampler = {
   method: 'annealed',  // 'annealed' | 'plain'
   count: 30,       // number of samples
-  eta: 0.01,       // step size eta (plain), or base step size delta (annealed)
+  eta: 0.01,       // step size eta (plain or fixed), or base step size delta (scaled)
+  schedule: 'scaled', // annealed step size: 'scaled' with sigma_l^2, or 'fixed'
   steps: 500,      // total number of steps
   levels: 10,      // number of noise levels L (annealed only)
   sigmaMax: 3,     // largest noise level sigma_L
@@ -69,7 +72,7 @@ export const startStd = () => (sampler.method === 'annealed'
 // Step size used at a level (given by its index in the order of execution).
 export function stepSize(level) {
   const L = sampler.sigmas.length;
-  if (L === 1) return sampler.eta;
+  if (L === 1 || sampler.schedule === 'fixed') return sampler.eta;
   const ratio = sampler.sigmas[level] / sampler.sigmas[L - 1];  // sigma_l / sigma_1
   return sampler.eta * ratio * ratio;
 }

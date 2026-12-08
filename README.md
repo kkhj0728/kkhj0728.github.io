@@ -84,9 +84,9 @@ that panel's starting configuration, except for the last one.
 
 | Panel | Starting configuration | Controls |
 |---|---|---|
-| Energy and score | Three equal components | Surface, score field, the mixture |
-| Noise levels | Three equal components | Surface, noise level |
+| Energy, score and noise | Three equal components, no sampler | Surface, score field, noise level, the mixture |
 | Plain vs annealed | Two modes weighted 80 % / 20 %, plain sampling | Method, noise ladder, start, run controls |
+| Fixed vs decreasing step | The same two modes, annealed sampling with a fixed step size | Step size rule, step size, run controls |
 | Step size | Narrow modes, step size 0.4, plain sampling | Step size, number of steps, run controls |
 | Free exploration | Whatever the previous panel left | Everything, plus the presets |
 
@@ -129,8 +129,10 @@ modes; and annealing with too little noise to merge the modes.
   uniformly at random on $[-5, 5]^2$, or all at one point, which is set by clicking on the plot.
 - Below the buttons, the share of samples in each component is shown next to that component's
   weight. A sample is counted for the component it most likely came from.
-  A second line keeps the outcome of the last finished run of each method, so that plain and
-  annealed sampling can be compared.
+  A second line keeps the outcome of the last finished run of each variant (plain, annealed,
+  annealed with a fixed step), so that two of them can be compared.
+- **Step size rule** (annealed only) chooses between the decreasing step size $\eta_\ell$ above
+  and one fixed step size $\eta$ used at every noise level.
 - Samples and their trajectories are coloured by step size: red for the large steps of the
   high-noise levels run first, fading to white for the small steps of the final level.
 - With **Follow the sampler's noise level** ticked, the surface and arrows show the noise level

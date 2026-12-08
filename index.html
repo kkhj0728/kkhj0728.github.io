@@ -12,25 +12,18 @@
   <p class="subtitle">Two-dimensional Gaussian mixture &mdash; its density <i>p</i>(<i>x</i>) or energy &minus;log&thinsp;<i>p</i>(<i>x</i>) as a 3D surface, with the score field &nabla;log&thinsp;<i>p</i>(<i>x</i>) drawn on it.</p>
 
   <nav class="tabs" aria-label="Panels">
-    <button type="button" data-tab="score">Energy and score</button>
-    <button type="button" data-tab="noise">Noise levels</button>
+    <button type="button" data-tab="score">Energy, score and noise</button>
     <button type="button" data-tab="sampling">Plain vs annealed</button>
+    <button type="button" data-tab="schedule">Fixed vs decreasing step</button>
     <button type="button" data-tab="step">Step size</button>
     <button type="button" data-tab="free">Free exploration</button>
   </nav>
 
   <section class="lesson" data-panels="score">
-    <h2>The score is the slope of the energy, not of the density</h2>
-    <p><b>Try:</b> switch <b>Surface</b> between <i>p</i>(<i>x</i>) and &minus;log&thinsp;<i>p</i>(<i>x</i>), and move a center or sweep a variance while watching the arrows.</p>
-    <p><b>Observe:</b> on the <i>p</i>(<i>x</i>) surface the regions between and around the modes look flat, yet the score arrows there are long. On the &minus;log&thinsp;<i>p</i>(<i>x</i>) surface the arrows simply point downhill everywhere.</p>
-    <p><b>Why:</b> the score &nabla;log&thinsp;<i>p</i>(<i>x</i>) is the downhill direction of the energy <i>E</i>(<i>x</i>) = &minus;log&thinsp;<i>p</i>(<i>x</i>). The density plot hides it wherever <i>p</i> is small; the energy is the landscape that Langevin sampling actually moves on.</p>
-  </section>
-
-  <section class="lesson" data-panels="noise">
-    <h2>Noise fills the gaps between the modes</h2>
-    <p><b>Try:</b> raise the <b>Noise level</b> slowly from 0, in both the <i>p</i>(<i>x</i>) and the &minus;log&thinsp;<i>p</i>(<i>x</i>) view.</p>
-    <p><b>Observe:</b> all components widen together, overlap, and finally merge into one broad hump, while the peak value on the colour scale drops. In the energy view the barriers between the wells disappear.</p>
-    <p><b>Why:</b> adding noise of level <i>&sigma;</i> turns <i>p</i> into <i>p<sub>&sigma;</sub></i>, in which every Gaussian has its variance increased by <i>&sigma;</i>&sup2;. A small <i>&sigma;</i> keeps the detail but leaves the regions between modes nearly empty; a large <i>&sigma;</i> fills them in, so samples can travel between modes, but erases the detail. No single level does both, which is the reason for annealing.</p>
+    <h2>The score is the slope of the energy, and noise fills the gaps between the modes</h2>
+    <p><b>Try:</b> switch <b>Surface</b> between <i>p</i>(<i>x</i>) and &minus;log&thinsp;<i>p</i>(<i>x</i>). Then raise the <b>Noise level</b> slowly from 0 in both views. You can also move the centers and sweep the weights and variances.</p>
+    <p><b>Observe:</b> on the <i>p</i>(<i>x</i>) surface the regions between and around the modes look flat, yet the score arrows there are long; on the &minus;log&thinsp;<i>p</i>(<i>x</i>) surface the arrows simply point downhill everywhere. With rising noise all components widen together, overlap, and finally merge into one broad hump, and the barriers between the wells of the energy disappear.</p>
+    <p><b>Why:</b> the score &nabla;log&thinsp;<i>p</i>(<i>x</i>) is the downhill direction of the energy <i>E</i>(<i>x</i>) = &minus;log&thinsp;<i>p</i>(<i>x</i>), the landscape Langevin sampling moves on; the density plot hides it wherever <i>p</i> is small. Adding noise of level <i>&sigma;</i> turns <i>p</i> into <i>p<sub>&sigma;</sub></i>, in which every Gaussian has its variance increased by <i>&sigma;</i>&sup2;. A small <i>&sigma;</i> keeps the detail but leaves the regions between modes nearly empty; a large <i>&sigma;</i> fills them in, so samples can travel between modes, but erases the detail. No single level does both, which is the reason for annealing.</p>
   </section>
 
   <section class="lesson" data-panels="sampling">
@@ -38,6 +31,13 @@
     <p><b>Try:</b> the two modes have weights 80&nbsp;% and 20&nbsp;%. Press <b>Run</b> with Method = Plain. Then switch <b>Method</b> to Annealed and run again. The results line under the buttons keeps the last finished run of each method.</p>
     <p><b>Observe:</b> plain Langevin splits the samples about evenly between the modes, whatever the weights. Annealed Langevin ends close to 80&nbsp;% / 20&nbsp;%.</p>
     <p><b>Why:</b> with plain Langevin each sample settles in the mode nearest to where it started and almost never crosses the low-density barrier, so the split reflects the starting points. Annealing starts at the largest noise level, where the modes are merged and samples spread in proportion to the mass on each side; each smaller level then refines them in place as the modes separate.</p>
+  </section>
+
+  <section class="lesson" data-panels="schedule">
+    <h2>With decreasing noise, the step size has to decrease too</h2>
+    <p><b>Try:</b> both runs here are annealed, on the two modes weighted 80&nbsp;% and 20&nbsp;%; only the step size rule differs. Press <b>Run</b> with the fixed step size 0.01. Set <b>Step size</b> to 1 and run again. Then switch <b>Step size rule</b> to Decreasing, set the base step size back to 0.01, and run.</p>
+    <p><b>Observe:</b> the small fixed step ends with tight clusters but the wrong split, about 60&nbsp;% / 40&nbsp;%. The large fixed step leaves the samples smeared far beyond the dashed circles. The decreasing step ends with tight clusters and a split close to 80&nbsp;% / 20&nbsp;%; its samples turn from red to white as the step shrinks.</p>
+    <p><b>Why:</b> the noised distribution is wide at the first levels and narrow at the last. A step small enough for the last level is too short to move samples across the wide early distribution, so they never spread in proportion to the weights. A step large enough for the early levels is too coarse for the narrow final one, so the samples cannot settle. Scaling the step as <i>&eta;<sub>&ell;</sub></i> = <i>&delta;</i>&thinsp;<i>&sigma;<sub>&ell;</sub></i>&sup2;&thinsp;/&thinsp;<i>&sigma;</i><sub>1</sub>&sup2; gives long steps where the density is smooth and short ones where it is sharp.</p>
   </section>
 
   <section class="lesson" data-panels="step">
@@ -67,7 +67,7 @@
     Arrows show the score &nabla;log&thinsp;<i>p</i>(<i>x</i>); their length grows with its magnitude but saturates.
     With a noise level <i>&sigma;</i> above zero, the surface, arrows and circles show the noised distribution, in which every Gaussian is widened by <i>&sigma;</i>&sup2;.
     Dashed circles mark one standard deviation around each center.
-    <span data-panels="sampling step free">Dots and trajectories are the Langevin samples, coloured by step size: red = large (the high-noise levels run first), white = small (the final, lowest-noise level).</span>
+    <span data-panels="sampling schedule step free">Dots and trajectories are the Langevin samples, coloured by step size: red = large (the high-noise levels run first), white = small (the final, lowest-noise level).</span>
     Drag the plot to tilt and rotate it; drag a numbered center to move it.
   </p>
 
@@ -92,14 +92,14 @@
     <button id="tilt-btn" type="button">3D view</button>
   </div>
 
-  <div class="toolbar" data-panels="noise sampling free">
-    <label for="noise-slider" data-panels="noise free">Noise level <i>&sigma;</i></label>
-    <input type="range" id="noise-slider" min="0" max="6" step="0.05" value="0" data-panels="noise free">
-    <span class="value" id="noise-value" data-panels="noise free"></span>
-    <label class="check" data-panels="sampling free"><input type="checkbox" id="follow-check" checked> Follow the sampler's noise level during an annealed run</label>
+  <div class="toolbar" data-panels="score sampling schedule free">
+    <label for="noise-slider" data-panels="score free">Noise level <i>&sigma;</i></label>
+    <input type="range" id="noise-slider" min="0" max="6" step="0.05" value="0" data-panels="score free">
+    <span class="value" id="noise-value" data-panels="score free"></span>
+    <label class="check" data-panels="sampling schedule free"><input type="checkbox" id="follow-check" checked> Follow the sampler's noise level during an annealed run</label>
   </div>
 
-  <section class="card sampler" aria-label="Langevin sampling" data-panels="sampling step free">
+  <section class="card sampler" aria-label="Langevin sampling" data-panels="sampling schedule step free">
     <h2>Langevin sampling</h2>
     <div class="toolbar" style="margin-top: 6px" data-panels="sampling free">
       <label for="method-select">Method</label>
@@ -110,11 +110,16 @@
     </div>
     <p class="formula" id="sampler-formula"></p>
     <div class="fields">
-      <label class="field" data-panels="step free"><span id="eta-label"></span>
+      <label class="field" data-panels="schedule step free"><span id="eta-label"></span>
         <input type="number" id="eta-input" min="0.0001" max="1" step="any" value="0.01"></label>
       <label class="field" data-panels="step free"><span>Number of steps</span>
         <input type="number" id="steps-input" min="20" max="2000" step="10" value="500">
         <span class="hint" id="steps-hint"></span></label>
+      <label class="field annealed-only" data-panels="schedule free"><span>Step size rule</span>
+        <select id="schedule-select">
+          <option value="scaled" selected>Decreasing</option>
+          <option value="fixed">Fixed</option>
+        </select></label>
       <label class="field annealed-only" data-panels="sampling free"><span>Noise levels <i>L</i></span>
         <input type="number" id="levels-input" min="2" max="20" step="1" value="10"></label>
       <label class="field" data-panels="free"><span>Samples</span>
@@ -155,7 +160,7 @@
       <span class="status" id="sampler-status"></span>
     </div>
     <div class="shares" id="sampler-shares"></div>
-    <div class="shares results" id="sampler-results" data-panels="sampling free"></div>
+    <div class="shares results" id="sampler-results" data-panels="sampling schedule free"></div>
   </section>
 
   <div class="toolbar" data-panels="score free">
