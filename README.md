@@ -23,13 +23,13 @@ $$\nabla_x \log p(x) = \sum_k r_k(x)\,\frac{\mu_k - x}{s_k^2},
 
 Equivalently, the score is the downhill direction of the energy $E(x) = -\log p(x)$.
 
-**Langevin sampling.** Starting from arbitrary points, repeat
+**Langevin sampling.** Starting from points drawn from some initial distribution (often a
+Gaussian), repeat
 
-$$x \leftarrow x + \epsilon\,\nabla_x \log p(x) + \sqrt{2\epsilon}\;z, \qquad z \sim \mathcal{N}(0, I)$$
+$$x_{n+1} = x_n + \eta\,\nabla_x \log p(x_n) + \sqrt{2\eta}\;\epsilon_n, \qquad \epsilon_n \sim \mathcal{N}(0, I)$$
 
-For a small step size $\epsilon$ and many steps, the samples become distributed according to $p$.
-Only the score is needed, not the density itself. (Some texts write the same update with
-$\epsilon/2$ and $\sqrt{\epsilon}$.)
+For a small step size $\eta$ and many steps, the samples become distributed according to $p$.
+Only the score is needed, not the density itself.
 
 **Noised distribution.** Adding Gaussian noise of level $\sigma$ to samples of $p$ gives
 $p_\sigma = p * \mathcal{N}(0, \sigma^2 I)$. For a Gaussian mixture this is again a Gaussian
@@ -39,15 +39,16 @@ $$p_\sigma(x) = \sum_k \pi_k\,\mathcal{N}(x;\ \mu_k,\ (s_k^2 + \sigma^2) I)$$
 
 so the noised density and score are available in closed form; no score network is trained here.
 
-**Annealed Langevin sampling** (Song & Ermon, 2019). Choose noise levels
-$\sigma_1 > \sigma_2 > \dots > \sigma_L$ (a geometric sequence). For each level in turn, run
-Langevin steps with the score of $p_{\sigma_i}$ and the step size
+**Annealed Langevin sampling** (Song & Ermon, 2019). Fix a ladder of noise levels
+$0 < \sigma_1 < \sigma_2 < \dots < \sigma_L$ (here a geometric sequence) and draw the starting
+points from $\mathcal{N}(0, \sigma_L^2 I)$. For $\ell = L, L-1, \dots, 1$, run Langevin steps
+with the score of $p_{\sigma_\ell}$ and the step size
 
-$$\alpha_i = \epsilon\,\frac{\sigma_i^2}{\sigma_L^2}$$
+$$\eta_\ell = \delta\,\frac{\sigma_\ell^2}{\sigma_1^2}, \qquad \delta > 0$$
 
-starting each level from where the previous one ended. At high noise the modes merge into one
-broad distribution that is easy to explore; lowering the noise gradually sharpens it back into
-the target.
+starting each level from where the level above it finished. At the top level the modes are merged
+into one broad distribution that is easy to explore; each smaller level refines the result as the
+distribution sharpens back into the target.
 
 ## Code
 
@@ -75,6 +76,22 @@ python3 -m http.server
 
 ## How to use
 
+**Panels**
+
+The tabs above the plot split the page into five panels. Each shows only the controls it needs,
+with a short text on what to try, what to observe and why. Opening a panel resets the page to
+that panel's starting configuration, except for the last one.
+
+| Panel | Starting configuration | Controls |
+|---|---|---|
+| Energy and score | Three equal components | Surface, score field, the mixture |
+| Noise levels | Three equal components | Surface, noise level |
+| Plain vs annealed | Two modes weighted 80 % / 20 %, plain sampling | Method, noise ladder, start, run controls |
+| Step size | Narrow modes, step size 0.4, plain sampling | Step size, number of steps, run controls |
+| Free exploration | Whatever the previous panel left | Everything, plus the presets |
+
+The sections below describe the controls; not every control appears in every panel.
+
 **The plot**
 
 - The surface shows the density $p(x)$ or the energy $-\log p(x)$; choose with **Surface**.
@@ -87,7 +104,8 @@ python3 -m http.server
 
 **Presets**
 
-Four buttons set up the mixture and the sampler in one click, each with a short instruction:
+In the Free exploration panel, four buttons set up the mixture and the sampler in one click,
+each with a short instruction:
 the default setup; two separated modes with unequal weights; a step size too large for narrow
 modes; and annealing with too little noise to merge the modes.
 
@@ -101,17 +119,20 @@ modes; and annealing with too little noise to merge the modes.
 **The sampler**
 
 - **Method** switches between annealed and plain Langevin sampling.
-- Type in the step size $\epsilon$ (for annealed sampling, the step size of the final level), the
-  total number of steps and the number of samples; press Enter or leave the box to apply. For
-  annealed sampling, also type the number of noise levels and set the largest and smallest
-  noise with their sliders.
+- Type in the step size $\eta$ (for annealed sampling, the base step size $\delta$, which is the
+  step size of the smallest level), the total number of steps and the number of samples; press
+  Enter or leave the box to apply. For annealed sampling, also type the number of noise levels
+  $L$ and set the largest noise $\sigma_L$ and the smallest noise $\sigma_1$ with their sliders.
 - **Run / Pause**, **Step** and **Restart** control the run.
-- **Start** chooses where the samples begin: uniformly at random on $[-5, 5]^2$, or all at one
-  point, which is set by clicking on the plot.
+- **Start** chooses where the samples begin: from a Gaussian centred on the origin
+  ($\mathcal{N}(0, \sigma_L^2 I)$ for annealed sampling, $\mathcal{N}(0, 3^2 I)$ for plain),
+  uniformly at random on $[-5, 5]^2$, or all at one point, which is set by clicking on the plot.
 - Below the buttons, the share of samples in each component is shown next to that component's
   weight. A sample is counted for the component it most likely came from.
-- Samples and their trajectories are coloured by step size: red for the large steps of the early
-  levels, fading to white for the small steps of the final level.
+  A second line keeps the outcome of the last finished run of each method, so that plain and
+  annealed sampling can be compared.
+- Samples and their trajectories are coloured by step size: red for the large steps of the
+  high-noise levels run first, fading to white for the small steps of the final level.
 - With **Follow the sampler's noise level** ticked, the surface and arrows show the noise level
   the sampler is currently using during an annealed run.
 
@@ -139,13 +160,13 @@ the samples in the heavier mode and annealed sampling 79 %.
 A small step size moves the samples slowly, so a run may end before they have settled. A large
 one makes the update unstable: for a Gaussian of variance $v$ the samples diverge once the step
 size exceeds about $2v$, which is easy to trigger with a small variance or a large ratio
-$\sigma_1 / \sigma_L$. Scaling the step size with $\sigma_i^2$ in annealed sampling keeps it
+$\sigma_L / \sigma_1$. Scaling the step size with $\sigma_\ell^2$ in annealed sampling keeps it
 matched to the width of the distribution at each level.
 
 **4. The final samples still carry the smallest noise.**
-Annealed sampling ends at noise level $\sigma_L$, not zero, so its samples follow
-$p_{\sigma_L}$: each cluster is slightly wider than the target, with variance
-$s_k^2 + \sigma_L^2$. A smaller $\sigma_L$ reduces this, at the cost of more levels or smaller
+Annealed sampling ends at noise level $\sigma_1$, not zero, so its samples follow
+$p_{\sigma_1}$: each cluster is slightly wider than the target, with variance
+$s_k^2 + \sigma_1^2$. A smaller $\sigma_1$ reduces this, at the cost of more levels or smaller
 steps.
 
 ## Reference

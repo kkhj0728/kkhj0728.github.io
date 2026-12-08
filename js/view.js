@@ -19,11 +19,14 @@ export const cam = { ...CAM_DEFAULT };
 // noise: noise level sigma of the displayed distribution (0 = the clean mixture).
 // followSampler: during an annealed run, display the sampler's current noise
 // level instead, so the surface and arrows are what the samples actually follow.
-export const options = { showScore: true, surface: 'density', noise: 0, followSampler: true };
+// showSamples: draw the Langevin samples (off in the panels without a sampler).
+export const options = {
+  showScore: true, showSamples: true, surface: 'density', noise: 0, followSampler: true,
+};
 
 // Is the display currently tied to the sampler's noise level?
 export const isFollowing = () =>
-  options.followSampler && sampler.method === 'annealed' && sampler.t > 0;
+  options.showSamples && options.followSampler && sampler.method === 'annealed' && sampler.t > 0;
 
 // Noise level sigma of the distribution being displayed.
 export const displayNoise = () =>
@@ -341,7 +344,7 @@ export function draw() {
   drawFloorOutline();
   drawSurface();
   if (options.showScore) drawScoreField();
-  drawSamples();
+  if (options.showSamples) drawSamples();
   drawComponents();
   drawAxisLabels();
   updateColorbar();

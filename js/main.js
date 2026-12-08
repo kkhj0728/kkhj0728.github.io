@@ -2,7 +2,7 @@
 
 import { state, active, cloneDefaults, mixingWeights } from './mixture.js';
 import {
-  sampler, stepSize, currentLevel, resetSampler, samplerStep, advanceSampler, modeShares,
+  sampler, stepSize, currentLevel, resetSampler, samplerStep, advanceSampler, modeShares, startStd,
 } from './sampler.js';
 import {
   view, cam, options, frame, canvas, markers, draw, resize, isFollowing, displayNoise, pick, inDomain,
@@ -19,7 +19,7 @@ const PARAMS = {
 // ---- Sampler controls ---------------------------------------------------------
 const samplerUi = {
   // Typed settings.
-  eps: document.getElementById('eps-input'),
+  eta: document.getElementById('eta-input'),
   steps: document.getElementById('steps-input'), stepsHint: document.getElementById('steps-hint'),
   count: document.getElementById('count-input'),
   levels: document.getElementById('levels-input'),
@@ -30,11 +30,12 @@ const samplerUi = {
   smax: document.getElementById('smax-slider'), smaxValue: document.getElementById('smax-value'),
   smin: document.getElementById('smin-slider'), sminValue: document.getElementById('smin-value'),
   formula: document.getElementById('sampler-formula'),
-  epsLabel: document.getElementById('eps-label'),
+  etaLabel: document.getElementById('eta-label'),
   annealedOnly: [...document.querySelectorAll('.annealed-only')],
   run: document.getElementById('run-btn'),
   status: document.getElementById('sampler-status'),
   shares: document.getElementById('sampler-shares'),
+  results: document.getElementById('sampler-results'),
   start: document.getElementById('start-select'),
   startHint: document.getElementById('start-hint'),
 };
@@ -74,6 +75,35 @@ function refreshShares() {
   samplerUi.shares.innerHTML = `<span>Samples per component &mdash;</span>` + parts.join('');
 }
 
+// Outcome of the last finished run of each method on the current mixture, so
+// that plain and annealed sampling can be compared after running one then the other.
+const lastResult = { plain: null, annealed: null };
+
+function refreshResults() {
+  const pct = (f) => `${Math.round(f * 100)} %`;
+  const show = (r) => (r
+    ? r.shares.map(pct).join(' / ') + (r.outside > 0 ? ` (and ${pct(r.outside)} outside the plot)` : '')
+    : 'not run yet');
+  samplerUi.results.innerHTML =
+    `<span>Last finished run &mdash;</span>` +
+    `<span>Plain: <b>${show(lastResult.plain)}</b></span>` +
+    `<span>Annealed: <b>${show(lastResult.annealed)}</b></span>` +
+    `<span>Weights: <b>${mixingWeights().map(pct).join(' / ')}</b></span>`;
+}
+
+// Record the outcome once the current run has used up its steps.
+function noteFinished() {
+  if (sampler.t < sampler.steps) return;
+  lastResult[sampler.method] = modeShares(inDomain);
+  refreshResults();
+}
+
+// The mixture changed: earlier outcomes no longer describe it.
+function clearResults() {
+  lastResult.plain = lastResult.annealed = null;
+  refreshResults();
+}
+
 function refreshSamplerUi() {
   refreshNoiseUi();
   refreshShares();
@@ -81,26 +111,30 @@ function refreshSamplerUi() {
   samplerUi.smax.value = sampler.sigmaMax;
   samplerUi.smin.value = sampler.sigmaMin;
   samplerUi.start.value = sampler.start;
-  samplerUi.startHint.textContent = sampler.start === 'point'
-    ? `click the plot to move the start point, now (${sampler.startPoint.map((v) => v.toFixed(1)).join(', ')})`
-    : '';
+  samplerUi.startHint.textContent = {
+    gaussian: `N(0, ${startStd().toFixed(1)}² I)` +
+      (sampler.method === 'annealed' ? ', the largest noise level' : ''),
+    uniform: 'uniform on [−5, 5]²',
+    point: `click the plot to move the start point, now (${sampler.startPoint.map((v) => v.toFixed(1)).join(', ')})`,
+  }[sampler.start];
   const annealed = sampler.method === 'annealed';
   const L = sampler.sigmas.length;
   const level = currentLevel();
 
   samplerUi.annealedOnly.forEach((el) => { el.hidden = !annealed; });
   samplerUi.formula.innerHTML = annealed
-    ? `<i>x</i> &larr; <i>x</i> + <i>&alpha;<sub>i</sub></i>&thinsp;&nabla;log&thinsp;<i>p</i><sub><i>&sigma;<sub>i</sub></i></sub>(<i>x</i>) + ` +
-      `&radic;(2<i>&alpha;<sub>i</sub></i>)&thinsp;<i>z</i>, &nbsp; ` +
-      `<i>&alpha;<sub>i</sub></i> = <i>&epsilon;</i>&thinsp;<i>&sigma;<sub>i</sub></i>&sup2;&thinsp;/&thinsp;<i>&sigma;<sub>L</sub></i>&sup2;, &nbsp; <i>z</i> ~ N(0, <i>I</i>)`
-    : `<i>x</i> &larr; <i>x</i> + <i>&epsilon;</i>&thinsp;&nabla;log&thinsp;<i>p</i>(<i>x</i>) + ` +
-      `&radic;(2<i>&epsilon;</i>)&thinsp;<i>z</i>, &nbsp; <i>z</i> ~ N(0, <i>I</i>)`;
-  samplerUi.epsLabel.innerHTML = annealed
-    ? 'Final step size <i>&epsilon;</i>'
-    : 'Step size <i>&epsilon;</i>';
+    ? `For <i>&ell;</i> = <i>L</i>, &hellip;, 1: &nbsp; ` +
+      `<i>x</i> &larr; <i>x</i> + <i>&eta;<sub>&ell;</sub></i>&thinsp;&nabla;log&thinsp;<i>p</i><sub><i>&sigma;<sub>&ell;</sub></i></sub>(<i>x</i>) + ` +
+      `&radic;(2<i>&eta;<sub>&ell;</sub></i>)&thinsp;<i>&epsilon;</i>, &nbsp; ` +
+      `<i>&eta;<sub>&ell;</sub></i> = <i>&delta;</i>&thinsp;<i>&sigma;<sub>&ell;</sub></i>&sup2;&thinsp;/&thinsp;<i>&sigma;</i><sub>1</sub>&sup2;, &nbsp; <i>&epsilon;</i> ~ N(0, <i>I</i>)`
+    : `<i>x</i> &larr; <i>x</i> + <i>&eta;</i>&thinsp;&nabla;log&thinsp;<i>p</i>(<i>x</i>) + ` +
+      `&radic;(2<i>&eta;</i>)&thinsp;<i>&epsilon;</i>, &nbsp; <i>&epsilon;</i> ~ N(0, <i>I</i>)`;
+  samplerUi.etaLabel.innerHTML = annealed
+    ? 'Base step size <i>&delta;</i>'
+    : 'Step size <i>&eta;</i>';
 
   // Typed boxes show the value in use, except the one being typed in.
-  for (const key of ['eps', 'steps', 'count', 'levels']) {
+  for (const key of ['eta', 'steps', 'count', 'levels']) {
     if (document.activeElement !== samplerUi[key]) samplerUi[key].value = String(sampler[key]);
   }
   samplerUi.stepsHint.textContent = annealed ? `${Math.round(sampler.steps / L)} per level` : '';
@@ -109,7 +143,8 @@ function refreshSamplerUi() {
   samplerUi.rateValue.textContent = `${sampler.rate} steps/s`;
   samplerUi.run.textContent = sampler.running ? 'Pause' : 'Run';
   samplerUi.status.textContent = annealed
-    ? `step ${sampler.t} / ${sampler.steps} · level ${level + 1} / ${L} · σ = ${sampler.sigmas[level].toFixed(2)} · step size ${stepSize(level).toPrecision(2)}`
+    // Levels are numbered as in the ladder sigma_1 < ... < sigma_L, so the run counts down from L to 1.
+    ? `step ${sampler.t} / ${sampler.steps} · level ℓ = ${L - level} of ${L} · σ = ${sampler.sigmas[level].toFixed(2)} · step size η = ${stepSize(level).toPrecision(2)}`
     : `step ${sampler.t} / ${sampler.steps}`;
 }
 
@@ -149,7 +184,7 @@ function onCommit(input, key, { integer, restart }) {
     draw();
   });
 }
-onCommit(samplerUi.eps, 'eps', { integer: false, restart: false });
+onCommit(samplerUi.eta, 'eta', { integer: false, restart: false });
 onCommit(samplerUi.steps, 'steps', { integer: true, restart: true });
 onCommit(samplerUi.count, 'count', { integer: true, restart: true });
 onCommit(samplerUi.levels, 'levels', { integer: true, restart: true });
@@ -178,6 +213,7 @@ document.getElementById('step-btn').addEventListener('click', () => {
   sampler.running = false;
   samplerStep();
   refreshSamplerUi();
+  noteFinished();
   draw();
 });
 document.getElementById('restart-btn').addEventListener('click', () => {
@@ -222,6 +258,7 @@ function setMu(k, x, y) {
   const mu = state.components[k].mu;
   mu[0] = clampMu(x, 0);
   mu[1] = clampMu(y, 1);
+  clearResults();
   refreshShares();
   draw();
 }
@@ -235,6 +272,7 @@ function refreshLabels() {
       ? `${v.toFixed(2)}  (π = ${pis[s.comp].toFixed(2)})`
       : `${v.toFixed(2)}  (σ = ${Math.sqrt(v).toFixed(2)})`;
   }
+  clearResults();
   refreshShares();
 }
 
@@ -340,6 +378,7 @@ function tick(t) {
   if (sampler.running) {
     advanceSampler(dt);
     refreshSamplerUi();
+    noteFinished();
   }
   if (sweeping.length > 0) refreshLabels();
   draw();
@@ -446,7 +485,8 @@ canvas.addEventListener('touchstart', (e) => {
 // Each preset sets the mixture and the sampler to a configuration that shows one
 // behaviour, and says what to do next.
 const SAMPLER_DEFAULTS = {
-  method: 'annealed', eps: 0.01, steps: 500, levels: 10, sigmaMax: 3, sigmaMin: 0.3, count: 30,
+  method: 'annealed', eta: 0.01, steps: 500, levels: 10, sigmaMax: 3, sigmaMin: 0.3, count: 30,
+  start: 'gaussian',
 };
 const TWO_UNEQUAL_MODES = [
   { mu: [-3, 0], w: 1.0, variance: 0.5 },
@@ -467,22 +507,23 @@ const PRESETS = {
   },
   unstable: {
     components: cloneDefaults().map((c) => ({ ...c, variance: 0.15 })),
-    sampler: { method: 'plain', eps: 0.4, steps: 100 },
+    sampler: { method: 'plain', eta: 0.4, steps: 100 },
     hint: 'Narrow modes (variance 0.15) with step size 0.4. Press Run: the samples overshoot further ' +
       'on every step and leave the plot. Lower the step size below about twice the variance (0.3) ' +
       'and run again.',
   },
   lowNoise: {
     components: TWO_UNEQUAL_MODES,
-    sampler: { method: 'annealed', sigmaMax: 0.5, sigmaMin: 0.1, count: 200 },
-    hint: 'Annealed sampling whose largest noise (0.5) is too small to merge the two modes. Press ' +
-      'Run: the shares stay near an even split, as with plain Langevin. Raise the largest noise ' +
-      'and run again.',
+    // Uniform start: a Gaussian start this narrow would put every sample between the modes.
+    sampler: { method: 'annealed', sigmaMax: 0.5, sigmaMin: 0.1, count: 200, start: 'uniform' },
+    hint: 'Annealed sampling whose largest noise (0.5) is too small to merge the two modes; the ' +
+      'samples start uniformly over the plot. Press Run: the shares stay near an even split, as ' +
+      'with plain Langevin. Raise the largest noise and run again.',
   },
 };
 const presetHint = document.getElementById('preset-hint');
 
-function applyPreset(preset) {
+function applyPreset(preset, showHint = true) {
   stopAll();
   const comps = preset.components || cloneDefaults();
   const fresh = cloneDefaults();
@@ -490,9 +531,9 @@ function applyPreset(preset) {
   state.components = fresh;
   state.count = comps.length;
   countSelect.value = String(state.count);
-  Object.assign(sampler, SAMPLER_DEFAULTS, preset.sampler, { start: 'random' });
-  presetHint.textContent = preset.hint;
-  presetHint.hidden = !preset.hint;
+  Object.assign(sampler, SAMPLER_DEFAULTS, preset.sampler);
+  presetHint.textContent = showHint ? preset.hint : '';
+  presetHint.hidden = !presetHint.textContent;
   buildControls();
   restartSampler();
   draw();
@@ -536,9 +577,51 @@ document.getElementById('score-check').addEventListener('change', (e) => {
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
 window.addEventListener('resize', resize);
 
+// ---- Panels (tabs) ----------------------------------------------------------------
+// Each panel shows a subset of the controls (chosen in the markup with
+// data-panels) and a text on what to observe. Opening a panel other than the
+// free one resets the page to that panel's starting configuration.
+const PANELS = {
+  score:    { preset: 'default',  samples: false },
+  noise:    { preset: 'default',  samples: false },
+  sampling: { preset: 'weights',  samples: true },
+  step:     { preset: 'unstable', samples: true },
+  free:     { preset: null,       samples: true },   // keeps the current configuration
+};
+const app = document.getElementById('app');
+const tabButtons = [...document.querySelectorAll('.tabs [data-tab]')];
+
+function setPanel(name) {
+  if (!PANELS[name]) name = 'score';
+  const panel = PANELS[name];
+  app.setAttribute('data-tab', name);
+  for (const button of tabButtons) {
+    const on = button.dataset.tab === name;
+    button.classList.toggle('active', on);
+    button.setAttribute('aria-pressed', on);
+  }
+  options.showSamples = panel.samples;
+  if (panel.preset) {
+    options.noise = 0;
+    options.followSampler = true;
+    followCheck.checked = true;
+    applyPreset(PRESETS[panel.preset], false);
+    setSurface('density');
+  } else {
+    refreshSamplerUi();
+    draw();
+  }
+  // Keep the panel in the address, so a link can point at one.
+  try { history.replaceState(null, '', `#${name}`); } catch (e) { /* not available */ }
+}
+for (const button of tabButtons) {
+  button.addEventListener('click', () => setPanel(button.dataset.tab));
+}
+
 // ---- Init ------------------------------------------------------------------------
 buildControls();
 restartSampler();
 resize();
 setCamera(cam.az, cam.pitch);
 setSurface(options.surface);
+setPanel(typeof location !== 'undefined' ? location.hash.slice(1) : '');

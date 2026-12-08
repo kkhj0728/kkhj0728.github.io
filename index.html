@@ -7,9 +7,50 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<main>
+<main id="app" data-tab="score">
   <h1>Interactive Visualization of Diffusion Models</h1>
   <p class="subtitle">Two-dimensional Gaussian mixture &mdash; its density <i>p</i>(<i>x</i>) or energy &minus;log&thinsp;<i>p</i>(<i>x</i>) as a 3D surface, with the score field &nabla;log&thinsp;<i>p</i>(<i>x</i>) drawn on it.</p>
+
+  <nav class="tabs" aria-label="Panels">
+    <button type="button" data-tab="score">Energy and score</button>
+    <button type="button" data-tab="noise">Noise levels</button>
+    <button type="button" data-tab="sampling">Plain vs annealed</button>
+    <button type="button" data-tab="step">Step size</button>
+    <button type="button" data-tab="free">Free exploration</button>
+  </nav>
+
+  <section class="lesson" data-panels="score">
+    <h2>The score is the slope of the energy, not of the density</h2>
+    <p><b>Try:</b> switch <b>Surface</b> between <i>p</i>(<i>x</i>) and &minus;log&thinsp;<i>p</i>(<i>x</i>), and move a center or sweep a variance while watching the arrows.</p>
+    <p><b>Observe:</b> on the <i>p</i>(<i>x</i>) surface the regions between and around the modes look flat, yet the score arrows there are long. On the &minus;log&thinsp;<i>p</i>(<i>x</i>) surface the arrows simply point downhill everywhere.</p>
+    <p><b>Why:</b> the score &nabla;log&thinsp;<i>p</i>(<i>x</i>) is the downhill direction of the energy <i>E</i>(<i>x</i>) = &minus;log&thinsp;<i>p</i>(<i>x</i>). The density plot hides it wherever <i>p</i> is small; the energy is the landscape that Langevin sampling actually moves on.</p>
+  </section>
+
+  <section class="lesson" data-panels="noise">
+    <h2>Noise fills the gaps between the modes</h2>
+    <p><b>Try:</b> raise the <b>Noise level</b> slowly from 0, in both the <i>p</i>(<i>x</i>) and the &minus;log&thinsp;<i>p</i>(<i>x</i>) view.</p>
+    <p><b>Observe:</b> all components widen together, overlap, and finally merge into one broad hump, while the peak value on the colour scale drops. In the energy view the barriers between the wells disappear.</p>
+    <p><b>Why:</b> adding noise of level <i>&sigma;</i> turns <i>p</i> into <i>p<sub>&sigma;</sub></i>, in which every Gaussian has its variance increased by <i>&sigma;</i>&sup2;. A small <i>&sigma;</i> keeps the detail but leaves the regions between modes nearly empty; a large <i>&sigma;</i> fills them in, so samples can travel between modes, but erases the detail. No single level does both, which is the reason for annealing.</p>
+  </section>
+
+  <section class="lesson" data-panels="sampling">
+    <h2>Plain Langevin gets the mode weights wrong; annealing recovers them</h2>
+    <p><b>Try:</b> the two modes have weights 80&nbsp;% and 20&nbsp;%. Press <b>Run</b> with Method = Plain. Then switch <b>Method</b> to Annealed and run again. The results line under the buttons keeps the last finished run of each method.</p>
+    <p><b>Observe:</b> plain Langevin splits the samples about evenly between the modes, whatever the weights. Annealed Langevin ends close to 80&nbsp;% / 20&nbsp;%.</p>
+    <p><b>Why:</b> with plain Langevin each sample settles in the mode nearest to where it started and almost never crosses the low-density barrier, so the split reflects the starting points. Annealing starts at the largest noise level, where the modes are merged and samples spread in proportion to the mass on each side; each smaller level then refines them in place as the modes separate.</p>
+  </section>
+
+  <section class="lesson" data-panels="step">
+    <h2>The step size is a trade-off</h2>
+    <p><b>Try:</b> the modes are narrow (variance 0.15) and the step size is 0.4. Press <b>Run</b>. Then set <b>Step size</b> to 0.05 and run again, and finally to 0.001.</p>
+    <p><b>Observe:</b> at 0.4 the samples overshoot further on every step and leave the plot. At 0.05 they settle into the modes. At 0.001 most are still on their way when the 100 steps are used up.</p>
+    <p><b>Why:</b> near a mode of variance <i>v</i>, one step multiplies a sample's offset from the center by (1 &minus; <i>&eta;</i>/<i>v</i>). Once <i>&eta;</i> exceeds 2<i>v</i> (0.3 here) that factor is below &minus;1 and the offset grows; a very small <i>&eta;</i> barely moves the sample. Even below the limit a large step leaves the clusters too wide: at 0.2 they are stable but spread well beyond the dashed circles. Annealed sampling scales the step size with <i>&sigma;<sub>&ell;</sub></i>&sup2; to keep it matched to the width of the distribution at each level.</p>
+  </section>
+
+  <section class="lesson" data-panels="free">
+    <h2>Free exploration</h2>
+    <p>All controls are available here, and the configuration from the previous panel is kept. The presets set up the mixture and the sampler in one click.</p>
+  </section>
 
   <div class="plot-wrap">
     <canvas id="plot" aria-label="3D surface of a two-dimensional Gaussian mixture density with its score field"></canvas>
@@ -26,18 +67,18 @@
     Arrows show the score &nabla;log&thinsp;<i>p</i>(<i>x</i>); their length grows with its magnitude but saturates.
     With a noise level <i>&sigma;</i> above zero, the surface, arrows and circles show the noised distribution, in which every Gaussian is widened by <i>&sigma;</i>&sup2;.
     Dashed circles mark one standard deviation around each center.
-    Dots and trajectories are the Langevin samples, coloured by step size: red = large (early levels), white = small (final level).
+    <span data-panels="sampling step free">Dots and trajectories are the Langevin samples, coloured by step size: red = large (the high-noise levels run first), white = small (the final, lowest-noise level).</span>
     Drag the plot to tilt and rotate it; drag a numbered center to move it.
   </p>
 
-  <div class="toolbar">
+  <div class="toolbar" data-panels="free">
     <span>Presets</span>
     <button type="button" data-preset="default">Default</button>
     <button type="button" data-preset="weights">Unequal weights</button>
     <button type="button" data-preset="unstable">Unstable step size</button>
     <button type="button" data-preset="lowNoise">Too little noise</button>
   </div>
-  <p class="preset-hint" id="preset-hint" hidden></p>
+  <p class="preset-hint" id="preset-hint" data-panels="free" hidden></p>
 
   <div class="toolbar">
     <label for="surface-select">Surface</label>
@@ -51,16 +92,16 @@
     <button id="tilt-btn" type="button">3D view</button>
   </div>
 
-  <div class="toolbar">
-    <label for="noise-slider">Noise level <i>&sigma;</i></label>
-    <input type="range" id="noise-slider" min="0" max="6" step="0.05" value="0">
-    <span class="value" id="noise-value"></span>
-    <label class="check"><input type="checkbox" id="follow-check" checked> Follow the sampler's noise level during an annealed run</label>
+  <div class="toolbar" data-panels="noise sampling free">
+    <label for="noise-slider" data-panels="noise free">Noise level <i>&sigma;</i></label>
+    <input type="range" id="noise-slider" min="0" max="6" step="0.05" value="0" data-panels="noise free">
+    <span class="value" id="noise-value" data-panels="noise free"></span>
+    <label class="check" data-panels="sampling free"><input type="checkbox" id="follow-check" checked> Follow the sampler's noise level during an annealed run</label>
   </div>
 
-  <section class="card sampler" aria-label="Langevin sampling">
+  <section class="card sampler" aria-label="Langevin sampling" data-panels="sampling step free">
     <h2>Langevin sampling</h2>
-    <div class="toolbar" style="margin-top: 6px">
+    <div class="toolbar" style="margin-top: 6px" data-panels="sampling free">
       <label for="method-select">Method</label>
       <select id="method-select">
         <option value="annealed" selected>Annealed</option>
@@ -69,23 +110,23 @@
     </div>
     <p class="formula" id="sampler-formula"></p>
     <div class="fields">
-      <label class="field"><span id="eps-label"></span>
-        <input type="number" id="eps-input" min="0.0001" max="1" step="any" value="0.01"></label>
-      <label class="field"><span>Number of steps</span>
+      <label class="field" data-panels="step free"><span id="eta-label"></span>
+        <input type="number" id="eta-input" min="0.0001" max="1" step="any" value="0.01"></label>
+      <label class="field" data-panels="step free"><span>Number of steps</span>
         <input type="number" id="steps-input" min="20" max="2000" step="10" value="500">
         <span class="hint" id="steps-hint"></span></label>
-      <label class="field annealed-only"><span>Noise levels <i>L</i></span>
+      <label class="field annealed-only" data-panels="sampling free"><span>Noise levels <i>L</i></span>
         <input type="number" id="levels-input" min="2" max="20" step="1" value="10"></label>
-      <label class="field"><span>Samples</span>
+      <label class="field" data-panels="free"><span>Samples</span>
         <input type="number" id="count-input" min="1" max="200" step="1" value="30"></label>
     </div>
     <div class="grid">
-      <div class="param annealed-only">
-        <div class="param-head"><label for="smax-slider">Largest noise <i>&sigma;</i><sub>1</sub></label><span class="value" id="smax-value"></span></div>
+      <div class="param annealed-only" data-panels="sampling free">
+        <div class="param-head"><label for="smax-slider">Largest noise <i>&sigma;<sub>L</sub></i></label><span class="value" id="smax-value"></span></div>
         <div class="param-row"><input type="range" id="smax-slider" min="0.5" max="6" step="0.1" value="3"></div>
       </div>
-      <div class="param annealed-only">
-        <div class="param-head"><label for="smin-slider">Smallest noise <i>&sigma;</i><sub><i>L</i></sub></label><span class="value" id="smin-value"></span></div>
+      <div class="param annealed-only" data-panels="sampling free">
+        <div class="param-head"><label for="smin-slider">Smallest noise <i>&sigma;</i><sub>1</sub></label><span class="value" id="smin-value"></span></div>
         <div class="param-row"><input type="range" id="smin-slider" min="0.05" max="1" step="0.05" value="0.3"></div>
       </div>
       <div class="param">
@@ -103,19 +144,21 @@
         <option value="50" selected>Last 50 steps</option>
         <option value="-1">Full</option>
       </select>
-      <label for="start-select">Start</label>
-      <select id="start-select">
-        <option value="random" selected>Random</option>
+      <label for="start-select" data-panels="sampling free">Start</label>
+      <select id="start-select" data-panels="sampling free">
+        <option value="gaussian" selected>Gaussian</option>
+        <option value="uniform">Uniform</option>
         <option value="point">One point</option>
       </select>
-      <span class="status" id="start-hint"></span>
+      <span class="status" id="start-hint" data-panels="sampling free"></span>
       <span class="spacer"></span>
       <span class="status" id="sampler-status"></span>
     </div>
     <div class="shares" id="sampler-shares"></div>
+    <div class="shares results" id="sampler-results" data-panels="sampling free"></div>
   </section>
 
-  <div class="toolbar">
+  <div class="toolbar" data-panels="score free">
     <label for="count-select">Components</label>
     <select id="count-select">
       <option value="2">2</option>
@@ -128,7 +171,7 @@
     <button id="reset-btn" type="button">Reset</button>
   </div>
 
-  <div class="controls" id="controls"></div>
+  <div class="controls" id="controls" data-panels="score free"></div>
 </main>
 
 <script type="module" src="js/main.js"></script>

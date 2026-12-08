@@ -31,6 +31,38 @@ main {
 }
 h1 { font-size: 1.5rem; margin: 0 0 4px; }
 .subtitle { color: var(--muted); margin: 0 0 24px; font-size: 0.95rem; }
+/* Panels: a row of tabs; each element marked data-panels="a b" is shown only in
+   the tabs it lists. Elements without the attribute are shown in every tab. */
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--border); }
+.tabs button {
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: none;
+  color: var(--muted);
+  padding: 7px 14px;
+  margin-bottom: -1px;
+}
+.tabs button:hover { color: var(--fg); border-color: transparent; }
+.tabs button.active {
+  color: var(--fg);
+  font-weight: 600;
+  background: var(--bg);
+  border-color: var(--border);
+  border-bottom: 1px solid var(--bg);
+}
+main[data-tab="score"] [data-panels]:not([data-panels~="score"]) { display: none !important; }
+main[data-tab="noise"] [data-panels]:not([data-panels~="noise"]) { display: none !important; }
+main[data-tab="sampling"] [data-panels]:not([data-panels~="sampling"]) { display: none !important; }
+main[data-tab="step"] [data-panels]:not([data-panels~="step"]) { display: none !important; }
+main[data-tab="free"] [data-panels]:not([data-panels~="free"]) { display: none !important; }
+
+.lesson { margin: 0 0 14px; font-size: 0.92rem; }
+.lesson h2 { font-size: 1.05rem; margin: 0 0 6px; }
+.lesson p { margin: 4px 0; }
+.shares.results { border-top: none; padding-top: 0; margin-top: 6px; color: var(--muted); }
+.shares.results b { color: var(--fg); }
+
 .plot-wrap {
   border: 1px solid var(--border);
   border-radius: 8px;

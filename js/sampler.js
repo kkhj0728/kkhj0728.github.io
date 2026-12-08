@@ -4,17 +4,25 @@ import { active, mixingWeights, score } from './mixture.js';
 
 // ---- Langevin sampling ------------------------------------------------------
 // Plain (unadjusted) Langevin dynamics on the current mixture:
-//   x <- x + eps * score(x) + sqrt(2 * eps) * z,   z ~ N(0, I)
+//   x <- x + eta * score(x) + sqrt(2 * eta) * eps,   eps ~ N(0, I)
 //
-// Annealed Langevin dynamics runs the same update through L noise levels
-// sigma_1 > ... > sigma_L (a geometric sequence). At level i it uses the score
-// of the noised distribution p_sigma_i and the step size
-//   alpha_i = eps * sigma_i^2 / sigma_L^2,
-// so eps is the step size of the final level. The total number of steps is
-// split evenly over the levels, and each level starts where the last ended.
+// Annealed Langevin dynamics runs the same update through a ladder of L noise
+// levels 0 < sigma_1 < ... < sigma_L (a geometric sequence), from the largest,
+// l = L, down to the smallest, l = 1. At level l it uses the score of the noised
+// distribution p_sigma_l and the step size
+//   eta_l = delta * sigma_l^2 / sigma_1^2,
+// so delta is the step size of the last (smallest) level. The total number of
+// steps is split evenly over the levels, and each level starts where the one
+// above it finished.
 //
-// All samples start uniformly at random in INIT_RANGE.
-const INIT_RANGE = 5;          // initial samples are uniform on [-5, 5]^2
+// In the code a level is identified by its position in the order of execution:
+// index 0 is run first (the largest noise, l = L) and index L - 1 last (l = 1).
+//
+// Samples start from a Gaussian N(0, startStd^2 I) centred on the origin (for
+// annealed sampling startStd is the largest noise level, the usual prior),
+// uniformly at random on a square, or all at one chosen point.
+const INIT_RANGE = 5;          // 'uniform' start: uniform on [-5, 5]^2
+const INIT_STD = 3;            // 'gaussian' start for plain Langevin: N(0, 3^2 I)
 export const TRAIL_BUDGET = 20000;    // max trajectory vertices drawn per frame
 const COLOR_LARGE = [255, 45, 70];     // clear red: largest step size
 const COLOR_SMALL = [255, 255, 255];   // white: smallest step size
@@ -22,21 +30,21 @@ const COLOR_SMALL = [255, 255, 255];   // white: smallest step size
 export const sampler = {
   method: 'annealed',  // 'annealed' | 'plain'
   count: 30,       // number of samples
-  eps: 0.01,       // step size (of the final level when annealing)
+  eta: 0.01,       // step size eta (plain), or base step size delta (annealed)
   steps: 500,      // total number of steps
   levels: 10,      // number of noise levels L (annealed only)
-  sigmaMax: 3,     // largest noise level sigma_1
-  sigmaMin: 0.3,   // smallest noise level sigma_L
+  sigmaMax: 3,     // largest noise level sigma_L
+  sigmaMin: 0.3,   // smallest noise level sigma_1
   rate: 40,        // playback speed, steps per second
   trail: 50,       // trajectory length drawn: 0 = off, -1 = full
-  start: 'random', // 'random': uniform on the initial square; 'point': all at startPoint
+  start: 'gaussian', // 'gaussian' | 'uniform' | 'point' (all at startPoint)
   startPoint: [0, 0],
   t: 0,            // steps taken so far
   running: false,
   budget: 0,       // fractional steps owed by the animation clock
   hist: null,      // positions at every step: hist[(step * count + i) * 2 + axis]
-  sigmas: [0],     // noise level of each annealing level (just [0] for plain)
-  levelOf: null,   // levelOf[s] = level whose update produced the positions at step s
+  sigmas: [0],     // noise levels in order of execution, largest first ([0] for plain)
+  levelOf: null,   // levelOf[s] = index of the level whose update produced step s
 };
 
 // Noise schedule and the step -> level map for the current settings.
@@ -53,12 +61,17 @@ export function buildSchedule() {
   }
 }
 
-// Step size used at a level.
+// Standard deviation of the Gaussian start distribution.
+export const startStd = () => (sampler.method === 'annealed'
+  ? Math.max(sampler.sigmaMax, sampler.sigmaMin)
+  : INIT_STD);
+
+// Step size used at a level (given by its index in the order of execution).
 export function stepSize(level) {
   const L = sampler.sigmas.length;
-  if (L === 1) return sampler.eps;
-  const ratio = sampler.sigmas[level] / sampler.sigmas[L - 1];
-  return sampler.eps * ratio * ratio;
+  if (L === 1) return sampler.eta;
+  const ratio = sampler.sigmas[level] / sampler.sigmas[L - 1];  // sigma_l / sigma_1
+  return sampler.eta * ratio * ratio;
 }
 
 // Colour of a level: red for the largest step size, fading to white for the
@@ -87,10 +100,11 @@ export function resetSampler() {
   sampler.budget = 0;
   buildSchedule();
   sampler.hist = new Float32Array((sampler.steps + 1) * sampler.count * 2);
+  const std = startStd();
   for (let n = 0; n < sampler.count * 2; n++) {
-    sampler.hist[n] = sampler.start === 'point'
-      ? sampler.startPoint[n % 2]
-      : (Math.random() * 2 - 1) * INIT_RANGE;
+    if (sampler.start === 'point') sampler.hist[n] = sampler.startPoint[n % 2];
+    else if (sampler.start === 'uniform') sampler.hist[n] = (Math.random() * 2 - 1) * INIT_RANGE;
+    else sampler.hist[n] = std * randn();
   }
 }
 
@@ -124,16 +138,16 @@ export function samplerStep() {
   if (sampler.t >= sampler.steps) return false;
   const pis = mixingWeights();
   const level = sampler.levelOf[sampler.t + 1];
-  const alpha = stepSize(level);
+  const eta = stepSize(level);
   const noiseVar = sampler.sigmas[level] * sampler.sigmas[level];
-  const noise = Math.sqrt(2 * alpha);
+  const noise = Math.sqrt(2 * eta);
   const from = sampler.t * sampler.count * 2;
   const to = from + sampler.count * 2;
   for (let i = 0; i < sampler.count; i++) {
     const x = sampler.hist[from + 2 * i], y = sampler.hist[from + 2 * i + 1];
     const [gx, gy] = score(x, y, pis, noiseVar);
-    sampler.hist[to + 2 * i] = x + alpha * gx + noise * randn();
-    sampler.hist[to + 2 * i + 1] = y + alpha * gy + noise * randn();
+    sampler.hist[to + 2 * i] = x + eta * gx + noise * randn();
+    sampler.hist[to + 2 * i + 1] = y + eta * gy + noise * randn();
   }
   sampler.t++;
   return sampler.t < sampler.steps;
