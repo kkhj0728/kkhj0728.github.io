@@ -27,19 +27,24 @@ export function mixingWeights() {
 }
 
 // Mixture density at (x, y), given precomputed mixing weights.
-export function density(x, y, pis) {
+//
+// noiseVar > 0 gives the noised distribution p_sigma = p * N(0, sigma^2 I) with
+// sigma^2 = noiseVar. For a Gaussian mixture this simply adds noiseVar to every
+// component's variance; the same holds for logDensity and score below.
+export function density(x, y, pis, noiseVar = 0) {
   const comps = active();
   let p = 0;
   for (let k = 0; k < comps.length; k++) {
     const c = comps[k];
     const dx = x - c.mu[0], dy = y - c.mu[1];
-    p += pis[k] * Math.exp(-(dx * dx + dy * dy) / (2 * c.variance)) / (2 * Math.PI * c.variance);
+    const v = c.variance + noiseVar;
+    p += pis[k] * Math.exp(-(dx * dx + dy * dy) / (2 * v)) / (2 * Math.PI * v);
   }
   return p;
 }
 
 // log p(x), via log-sum-exp so it stays finite where p(x) underflows to zero.
-export function logDensity(x, y, pis) {
+export function logDensity(x, y, pis, noiseVar = 0) {
   const comps = active();
   let maxLog = -Infinity;
   const logs = [];
@@ -47,7 +52,8 @@ export function logDensity(x, y, pis) {
     if (!(pis[k] > 0)) continue;
     const c = comps[k];
     const dx = x - c.mu[0], dy = y - c.mu[1];
-    const l = Math.log(pis[k]) - Math.log(2 * Math.PI * c.variance) - (dx * dx + dy * dy) / (2 * c.variance);
+    const v = c.variance + noiseVar;
+    const l = Math.log(pis[k]) - Math.log(2 * Math.PI * v) - (dx * dx + dy * dy) / (2 * v);
     logs.push(l);
     if (l > maxLog) maxLog = l;
   }
@@ -59,10 +65,6 @@ export function logDensity(x, y, pis) {
 // Score = grad log p(x) = sum_k r_k(x) (mu_k - x) / sigma_k^2, where r_k are
 // the posterior responsibilities. Computed in log space so it stays finite
 // far from every center, where the density itself underflows to zero.
-//
-// noiseVar > 0 gives the score of the noised distribution p_sigma = p * N(0, sigma^2 I)
-// with sigma^2 = noiseVar; for a Gaussian mixture this just adds noiseVar to
-// every component's variance.
 export function score(x, y, pis, noiseVar = 0) {
   const comps = active();
   const logs = [];

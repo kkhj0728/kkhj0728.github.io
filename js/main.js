@@ -3,7 +3,7 @@
 import { state, active, cloneDefaults, mixingWeights } from './mixture.js';
 import { sampler, stepSize, currentLevel, resetSampler, samplerStep, advanceSampler } from './sampler.js';
 import {
-  view, cam, options, frame, canvas, markers, draw, resize,
+  view, cam, options, frame, canvas, markers, draw, resize, isFollowing, displayNoise,
   CAM_DEFAULT, PITCH_MIN, PITCH_MAX, ENERGY_CLIP,
 } from './view.js';
 
@@ -32,7 +32,32 @@ const samplerUi = {
   status: document.getElementById('sampler-status'),
 };
 
+// ---- Displayed noise level ---------------------------------------------------
+const noiseSlider = document.getElementById('noise-slider');
+const noiseValue = document.getElementById('noise-value');
+const followCheck = document.getElementById('follow-check');
+
+// While the display follows an annealed run, the slider shows the sampler's
+// current level and is locked; otherwise it is the viewer's own setting.
+function refreshNoiseUi() {
+  const following = isFollowing();
+  noiseSlider.disabled = following;
+  noiseSlider.value = displayNoise();
+  noiseValue.textContent = displayNoise().toFixed(2) + (following ? '  (sampler)' : '');
+}
+noiseSlider.addEventListener('input', () => {
+  options.noise = parseFloat(noiseSlider.value);
+  refreshNoiseUi();
+  draw();
+});
+followCheck.addEventListener('change', () => {
+  options.followSampler = followCheck.checked;
+  refreshNoiseUi();
+  draw();
+});
+
 function refreshSamplerUi() {
+  refreshNoiseUi();
   const annealed = sampler.method === 'annealed';
   const L = sampler.sigmas.length;
   const level = currentLevel();

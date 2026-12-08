@@ -16,7 +16,18 @@ export const PITCH_MIN = 15, PITCH_MAX = 90;  // 90 degrees = looking straight d
 // the viewer above the xy plane (both in degrees).
 export const cam = { ...CAM_DEFAULT };
 // surface: 'density' plots p(x); 'energy' plots -log p(x).
-export const options = { showScore: true, surface: 'density' };
+// noise: noise level sigma of the displayed distribution (0 = the clean mixture).
+// followSampler: during an annealed run, display the sampler's current noise
+// level instead, so the surface and arrows are what the samples actually follow.
+export const options = { showScore: true, surface: 'density', noise: 0, followSampler: true };
+
+// Is the display currently tied to the sampler's noise level?
+export const isFollowing = () =>
+  options.followSampler && sampler.method === 'annealed' && sampler.t > 0;
+
+// Noise level sigma of the distribution being displayed.
+export const displayNoise = () =>
+  (isFollowing() ? sampler.sigmas[currentLevel()] : options.noise);
 
 export const canvas = document.getElementById('plot');
 export const ctx = canvas.getContext('2d');
@@ -25,7 +36,7 @@ export let W = 0, H = 0;  // canvas size in CSS pixels
 
 // Per-frame quantities, refreshed at the start of draw().
 // peak: largest density on the mesh; eMin: smallest energy on the mesh.
-export const frame = { ca: 1, sa: 0, cp: 0, sp: 1, s: 1, cx: 0, cy: 0, pis: [], peak: 1, eMin: 0 };
+export const frame = { ca: 1, sa: 0, cp: 0, sp: 1, s: 1, cx: 0, cy: 0, pis: [], noiseVar: 0, peak: 1, eMin: 0 };
 export let markers = [];  // screen positions of the center markers, for hit testing
 
 export function updateFrame() {
@@ -46,8 +57,8 @@ export function project(x, y, z) {
 
 // Quantity plotted as the surface, before scaling to a height.
 export const surfaceValue = (x, y) => (options.surface === 'energy'
-  ? -logDensity(x, y, frame.pis)
-  : density(x, y, frame.pis));
+  ? -logDensity(x, y, frame.pis, frame.noiseVar)
+  : density(x, y, frame.pis, frame.noiseVar));
 
 // Surface value -> height in world units.
 //  density: scaled so the current peak has height Z_MAX.
@@ -175,7 +186,7 @@ export function drawScoreField() {
   ctx.beginPath();
   for (let y = view.yMin + 0.4; y < view.yMax; y += SPACING) {
     for (let x = view.xMin + 0.4; x < view.xMax; x += SPACING) {
-      const [gx, gy] = score(x, y, frame.pis);
+      const [gx, gy] = score(x, y, frame.pis, frame.noiseVar);
       const m = Math.hypot(gx, gy);
       if (!(m > 1e-9)) continue;
       const z0 = heightAt(x, y);
@@ -206,7 +217,7 @@ export function drawComponents() {
   ctx.setLineDash([6, 4]);
   ctx.beginPath();
   for (const c of active()) {
-    const r = Math.sqrt(c.variance);
+    const r = Math.sqrt(c.variance + frame.noiseVar);  // widened by the displayed noise
     let pen = false;
     for (let n = 0; n <= SEG; n++) {
       const t = 2 * Math.PI * n / SEG;
@@ -276,6 +287,7 @@ export function drawAxisLabels() {
 export function draw() {
   updateFrame();
   frame.pis = mixingWeights();
+  frame.noiseVar = displayNoise() ** 2;
   ctx.clearRect(0, 0, W, H);
   drawFloorOutline();
   drawSurface();

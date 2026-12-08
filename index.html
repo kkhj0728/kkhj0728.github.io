@@ -17,6 +17,7 @@
   <p class="caption">
     <span id="surface-caption"></span>
     Arrows show the score &nabla;log&thinsp;<i>p</i>(<i>x</i>); their length grows with its magnitude but saturates.
+    With a noise level <i>&sigma;</i> above zero, the surface, arrows and circles show the noised distribution, in which every Gaussian is widened by <i>&sigma;</i>&sup2;.
     Dashed circles mark one standard deviation around each center.
     Dots and trajectories are the Langevin samples, coloured by step size: red = large (early levels), white = small (final level).
     Drag the plot to tilt and rotate it; drag a numbered center to move it.
@@ -36,6 +37,13 @@
     <span class="spacer"></span>
     <button id="top-btn" type="button">Top view</button>
     <button id="tilt-btn" type="button">3D view</button>
+  </div>
+
+  <div class="toolbar">
+    <label for="noise-slider">Noise level <i>&sigma;</i></label>
+    <input type="range" id="noise-slider" min="0" max="6" step="0.05" value="0">
+    <span class="value" id="noise-value"></span>
+    <label class="check"><input type="checkbox" id="follow-check" checked> Follow the sampler's noise level during an annealed run</label>
   </div>
 
   <section class="card sampler" aria-label="Langevin sampling">
