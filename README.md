@@ -93,80 +93,34 @@ python3 -m http.server
 
 ## How to use
 
-**Panels**
-
 The tabs above the plot split the page into four panels. Each shows only the controls it needs,
-with a short text on what to try, what to observe and why. Opening one of the first three panels
-resets the page to that panel's starting configuration; Free exploration keeps whatever the
-previous panel left. The address ends in the panel's name (for example `#sampling`), so a link
-can point at one panel.
+with a short text on what to try, what to observe and why. Opening one of the first three resets
+the page to that panel's starting configuration.
 
 | Panel | Starting configuration | Controls |
 |---|---|---|
 | Energy, score and noise | Three equal components, no sampler | Surface, score field, noise level, the mixture |
 | Plain vs annealed | Two modes weighted 80 % / 20 %, plain sampling, 200 samples | Method, noise ladder, start, run controls |
 | Fixed vs decreasing step | The same two modes, annealed sampling with a fixed step size of 0.01 | Step size rule, step size, run controls |
-| Free exploration | Whatever the previous panel left | Everything, plus the presets and the sweep buttons |
+| Free exploration | Whatever the previous panel left | Everything, plus presets and parameter sweeps |
 
-The sections below describe the controls; not every control appears in every panel.
+What is not evident from the labels on the page:
 
-**The plot** (all panels)
-
-- The surface shows the density $p(x)$ or the energy $-\log p(x)$; choose with **Surface**.
-  The colour always means density: yellow is likely, purple is unlikely. The colour scale to the
-  right of the plot gives the values, which follow the current peak density or minimum energy.
-- White arrows show the score; **Score field** hides them. Their length increases with the
-  magnitude of the score but saturates, since the score grows without bound far from the modes.
-- Dashed circles mark one standard deviation around each numbered center.
-- Drag the plot to tilt and rotate it. **Top view** looks straight down, like a heat map, and
-  **3D view** returns to the default angle.
-
-**Noise level** (Energy, score and noise; Free exploration)
-
-- **Noise level σ** shows the noised distribution $p_\sigma$ in place of the clean one: the
-  surface, the arrows and the circles all change.
-- During an annealed run the plot always shows the noise level the sampler is currently using,
-  so the samples are seen on the surface they are actually following. The slider is locked
-  meanwhile and takes over again after **Restart**.
-
-**The mixture** (Energy, score and noise; Free exploration)
-
-- Choose two or three components.
-- Move a center by dragging its numbered marker on the plot, or by typing its coordinates.
-- Each component has a weight and a variance slider. **Reset** restores the default mixture.
-- In Free exploration only, the ▶ button next to a slider sweeps that parameter back and forth
-  automatically, with a common **Sweep speed**.
-
-**The sampler** (Plain vs annealed; Fixed vs decreasing step; Free exploration)
-
-- **Run / Pause**, **Step** and **Restart** control the run; **Playback** sets its speed and
-  **Trajectories** how much of each sample's path is drawn. The status line shows the step and,
-  for annealed sampling, the current level $\ell$, its noise $\sigma_\ell$ and step size.
-- Samples and their trajectories are coloured by step size: red for the large steps of the
-  high-noise levels run first, fading to white for the small steps of the final level.
-- Below the buttons, the share of samples in each component is shown next to that component's
-  weight. A sample is counted for the component it most likely came from, and samples that have
-  left the plot are listed separately. A second line keeps the outcome of the last finished run
-  of each variant, so that two of them can be compared.
-- **Method** (Plain vs annealed, Free exploration) switches between plain and annealed sampling.
-  For annealed sampling, type the number of noise levels $L$ and set the largest noise
-  $\sigma_L$ and the smallest noise $\sigma_1$ with their sliders.
-- **Start** (Plain vs annealed, Free exploration) chooses where the samples begin: from a
-  Gaussian centred on the origin ($\mathcal{N}(0, \sigma_L^2 I)$ for annealed sampling,
-  $\mathcal{N}(0, 3^2 I)$ for plain), uniformly at random on $[-5, 5]^2$, or all at one point,
-  which is set by clicking on the plot.
-- **Step size rule** (Fixed vs decreasing step, Free exploration; annealed only) chooses between
-  the decreasing step size $\eta_\ell = \delta \sigma_\ell^2/\sigma_1^2$ and one fixed step
-  size $\eta$ used at every noise level. The **step size** box next to it holds $\delta$ or
-  $\eta$ accordingly; press Enter or leave the box to apply.
-- The total **number of steps** and the number of **samples** can be typed in Free exploration.
-  The steps are split evenly over the noise levels.
-
-**Presets** (Free exploration)
-
-Four buttons set up the mixture and the sampler in one click, each with a short instruction: the
-default setup; two separated modes with unequal weights; a step size too large for narrow modes;
-and annealing with too little noise to merge the modes.
+- **Plot.** Drag it to tilt and rotate. The colour always means density, also on the energy
+  surface. The arrow length saturates, since the score grows without bound far from the modes.
+- **Mixture.** Move a center by dragging its numbered marker or by typing its coordinates.
+- **Noise level.** During an annealed run the plot shows the noise level the sampler is currently
+  using, and the slider is locked until **Restart**.
+- **Sample colours.** Samples and trajectories are coloured by step size: red for the large steps
+  of the first, high-noise levels, fading to white for the small steps of the last level.
+- **Shares.** Below the run buttons, the share of samples in each component is shown next to
+  that component's weight. A sample is counted for the component whose density is highest at its
+  position, so the shares match the weights only for well-separated modes. A second line keeps
+  the result of the last finished run of each variant for comparison.
+- **Start.** With "one point", click on the plot to set where all samples begin.
+- **Step size.** The box holds $\delta$ under the decreasing rule
+  $\eta_\ell = \delta \sigma_\ell^2/\sigma_1^2$, and $\eta$ itself under the fixed rule or with
+  plain sampling.
 
 ## Main observations and interpretation
 
