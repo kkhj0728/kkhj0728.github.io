@@ -50,6 +50,22 @@ starting each level from where the level above it finished. At the top level the
 into one broad distribution that is easy to explore; each smaller level refines the result as the
 distribution sharpens back into the target.
 
+**Why noise is added.** Noise serves two purposes (Song & Ermon, 2019):
+
+- *Crossing between modes.* Plain Langevin converges to $p$ in theory, but separated modes are
+  divided by regions of low density that it must cross by chance, so a finite run reports
+  whichever mode each sample started near. The noise fills these regions in, and the annealed
+  sampler reaches roughly the right weights in a few hundred steps. The result is approximate:
+  each level runs a finite number of steps, and the final samples follow $p_{\sigma_1}$ rather
+  than $p$.
+- *A usable score everywhere.* In a real model the score is a network trained on data. Where the
+  data lies on a low-dimensional manifold, the score of the data distribution is undefined off it,
+  and the network gets no training signal in regions where no data was observed. The noised
+  distribution $p_\sigma$ has full support, so its score is well defined everywhere and can be
+  learned.
+
+This page uses the exact score of a Gaussian mixture, so only the first purpose is visible here.
+
 ## Code
 
 The page is plain HTML, CSS and JavaScript with no external libraries or build step.
