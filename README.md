@@ -12,21 +12,21 @@ Course project for *Topic in System Software: Mathematical Principles of Diffusi
 **Target distribution.** A mixture of $K$ isotropic Gaussians with weights $\pi_k$, centers $\mu_k$
 and variances $s_k^2$:
 
-$$p(x) = \sum_{k=1}^{K} \pi_k \, \mathcal{N}(x;\ \mu_k,\ s_k^2 I)$$
+$$p(x) = \sum_{k=1}^{K} \pi_k \mathcal{N}(x;\ \mu_k,\ s_k^2 I)$$
 
 **Score.** The score is the gradient of the log density. For a mixture it is a weighted average of
 the pulls towards each center, weighted by the posterior probability $r_k(x)$ that $x$ came from
 component $k$:
 
-$$\nabla_x \log p(x) = \sum_k r_k(x)\,\frac{\mu_k - x}{s_k^2},
-\qquad r_k(x) = \frac{\pi_k\,\mathcal{N}(x;\mu_k,s_k^2 I)}{p(x)}$$
+$$\nabla_x \log p(x) = \sum_k r_k(x) \frac{\mu_k - x}{s_k^2},
+\qquad r_k(x) = \frac{\pi_k \mathcal{N}(x;\mu_k,s_k^2 I)}{p(x)}$$
 
 Equivalently, the score is the downhill direction of the energy $E(x) = -\log p(x)$.
 
 **Langevin sampling.** Starting from points drawn from some initial distribution (often a
 Gaussian), repeat
 
-$$x_{n+1} = x_n + \eta\,\nabla_x \log p(x_n) + \sqrt{2\eta}\;\epsilon_n, \qquad \epsilon_n \sim \mathcal{N}(0, I)$$
+$$x_{n+1} = x_n + \eta \nabla_x \log p(x_n) + \sqrt{2\eta} \epsilon_n, \qquad \epsilon_n \sim \mathcal{N}(0, I)$$
 
 For a small step size $\eta$ and many steps, the samples become distributed according to $p$.
 Only the score is needed, not the density itself.
@@ -35,7 +35,7 @@ Only the score is needed, not the density itself.
 $p_\sigma = p * \mathcal{N}(0, \sigma^2 I)$. For a Gaussian mixture this is again a Gaussian
 mixture, with the same weights and centers and every variance increased by $\sigma^2$:
 
-$$p_\sigma(x) = \sum_k \pi_k\,\mathcal{N}(x;\ \mu_k,\ (s_k^2 + \sigma^2) I)$$
+$$p_\sigma(x) = \sum_k \pi_k \mathcal{N}(x;\ \mu_k,\ (s_k^2 + \sigma^2) I)$$
 
 so the noised density and score are available in closed form; no score network is trained here.
 
@@ -44,7 +44,7 @@ $0 < \sigma_1 < \sigma_2 < \dots < \sigma_L$ (here a geometric sequence) and dra
 points from $\mathcal{N}(0, \sigma_L^2 I)$. For $\ell = L, L-1, \dots, 1$, run Langevin steps
 with the score of $p_{\sigma_\ell}$ and the step size
 
-$$\eta_\ell = \delta\,\frac{\sigma_\ell^2}{\sigma_1^2}, \qquad \delta > 0$$
+$$\eta_\ell = \delta \frac{\sigma_\ell^2}{\sigma_1^2}, \qquad \delta > 0$$
 
 starting each level from where the level above it finished. At the top level the modes are merged
 into one broad distribution that is easy to explore; each smaller level refines the result as the
@@ -156,7 +156,7 @@ The sections below describe the controls; not every control appears in every pan
   $\mathcal{N}(0, 3^2 I)$ for plain), uniformly at random on $[-5, 5]^2$, or all at one point,
   which is set by clicking on the plot.
 - **Step size rule** (Fixed vs decreasing step, Free exploration; annealed only) chooses between
-  the decreasing step size $\eta_\ell = \delta\,\sigma_\ell^2/\sigma_1^2$ and one fixed step
+  the decreasing step size $\eta_\ell = \delta \sigma_\ell^2/\sigma_1^2$ and one fixed step
   size $\eta$ used at every noise level. The **step size** box next to it holds $\delta$ or
   $\eta$ accordingly; press Enter or leave the box to apply.
 - The total **number of steps** and the number of **samples** can be typed in Free exploration.
@@ -200,7 +200,7 @@ only 60 % of the samples in the heavier mode: the step is too short to move samp
 wide early distribution. A large fixed step (1) explores, but is too coarse for the narrow final
 level: the clusters come out with a variance of about 3.0 where 0.59 is expected. An intermediate
 value is a compromise (0.3 reaches the right split, with clusters about 40 % too wide). The decreasing step
-$\eta_\ell = \delta\,\sigma_\ell^2/\sigma_1^2$ with $\delta = 0.01$ gives both: about 78 % and a
+$\eta_\ell = \delta \sigma_\ell^2/\sigma_1^2$ with $\delta = 0.01$ gives both: about 78 % and a
 variance of 0.59. For a single Gaussian of variance $v$ the update even diverges once the step
 size exceeds $2v$, which the "Unstable step size" preset shows.
 
